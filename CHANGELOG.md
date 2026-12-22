@@ -5,6 +5,12 @@ under a release is that tag's own message.
 The version number lives in `src/autocorrector/__init__.py` (`__version__`), which
 the package metadata, the dashboard API and `/health` read.
 
+## [Unreleased]
+
+- Dashboard development tooling: cross-spawn 7.1.2, typescript-eslint 8.77.0
+  (with minimatch 11.0.21) and parse5 8.1.1, which clears every `npm audit`
+  finding. None of these packages is in the built dashboard.
+
 ## [1.7] - 2026-11-16
 
 - The replay demo has a "Try it" panel: a typed reply is checked in the browser

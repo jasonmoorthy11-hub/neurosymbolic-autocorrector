@@ -3,7 +3,7 @@
   "name": "io.github.jasonmoorthy11-hub/neurosymbolic-autocorrector",
   "title": "Neurosymbolic Autocorrector",
   "description": "Checks agent replies against 8 sample policy rules of a fictional company; corrects or escalates.",
-  "version": "1.7.0",
+  "version": "1.8.0",
   "websiteUrl": "https://jasonmoorthy11-hub.github.io/neurosymbolic-autocorrector/",
   "repository": {
     "url": "https://github.com/jasonmoorthy11-hub/neurosymbolic-autocorrector",
@@ -13,7 +13,7 @@
     {
       "registryType": "pypi",
       "identifier": "neurosymbolic-autocorrector",
-      "version": "1.7.0",
+      "version": "1.8.0",
       "runtimeHint": "uvx",
       "transport": { "type": "stdio" },
       "packageArguments": [{ "type": "named", "name": "--stdio" }]
