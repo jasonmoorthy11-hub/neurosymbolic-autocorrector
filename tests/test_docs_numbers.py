@@ -21,6 +21,7 @@ COUNT_PATTERNS = (
     r"Golden, (\d+) cases",
     r"(\d+) golden cases",
     r"\b(\d+)/\1 actions correct",
+    r"\b(\d+) of \1 right\b",
     r"Accuracy:\s+100\.0%\s+\((\d+)/\1,",
     r"flag agrees:\s+100\.0%\s+\((\d+)/\1,",
 )

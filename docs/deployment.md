@@ -92,7 +92,7 @@ Neo4j is included in `docker-compose.yml`. Default credentials: `neo4j/changeme`
 - [ ] Set `AUTOCORRECTOR_LOG_LEVEL=WARNING` for production
 - [ ] Set `AUTOCORRECTOR_DASHBOARD_API_KEY` and `AUTOCORRECTOR_MCP_API_KEY`, and put
       authentication in front of the read-only dashboard routes, which the key does
-      not cover (README, Limitations)
+      not cover ([Limitations](evaluation.md#limitations))
 - [ ] List your reverse proxy in `AUTOCORRECTOR_TRUSTED_PROXIES`
 - [ ] The MCP HTTP server listens on loopback unless `AUTOCORRECTOR_HOST` says
       otherwise; set it only together with `AUTOCORRECTOR_MCP_API_KEY`

@@ -77,7 +77,7 @@ confirm a test fails. The numbers come from [evaluation.md](evaluation.md).
   span, and corrections replace only that span. (`ed1588a`)
 - **Principle:** when a heuristic keeps growing special cases, require positive
   evidence (a limit cue) before acting, and edit only what you can locate exactly.
-  Remaining misses are listed in the README.
+  Remaining misses are listed under [Limitations](evaluation.md#limitations).
 
 ## 6. Credit limits counted coverage figures as offers
 

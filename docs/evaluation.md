@@ -62,7 +62,7 @@ the right policy answer is not scored anywhere. Intervals are 95% Wilson score i
 
 ```bash
 python3 scripts/evaluate.py                    # golden (in-sample)
-python3 scripts/evaluate.py --dataset heldout  # held-out
+python3 scripts/evaluate.py --dataset heldout  # held-out: already run once, re-running it does not make it blind again
 python3 scripts/evaluate.py --json             # machine-readable, includes intervals
 python3 scripts/evaluate.py --invariants       # structural checks on the corrected text
 ```
@@ -183,7 +183,7 @@ This scores the test suite, not the pipeline: it says the golden rows now react 
 of CI.
 
 ```bash
-python3 scripts/mutate_policy.py                 # all mutants
+python3 scripts/mutate_policy.py                 # all mutants (about 70 s)
 python3 scripts/mutate_policy.py --rule ESC-001  # one rule
 ```
 
@@ -776,7 +776,7 @@ How to read this:
   anywhere else in the repository. ABCD is used up as a blind check for these
   rules; a new claim about flag precision needs turns that were not looked at.
 - Each fix trades one error for another. The trades found so far are listed under
-  [Limitations](../README.md#limitations), and probing has kept finding more: short unaccented foreign lines and
+  [Limitations](#limitations), and probing has kept finding more: short unaccented foreign lines and
   code-switched lines now pass as English; a payment to a card that no credit
   word names is no longer caught by accident.
 - A reviewer probed each fix with made-up replies before it was kept, and that
@@ -809,6 +809,160 @@ How to read this:
   firing. The pattern in the withdrawn fixes is the same: a keyword rule
   can be told what not to match, and each such exception was also a way to
   word a real violation.
+
+## What this is not
+
+- **Not a trained model.** Rules, regular expressions and templates make the policy, fact and PII decisions. The one trained component on the default path is an off-the-shelf language identifier (non-English replies escalate); an LLM is used only by the optional correction tier and translation.
+- **Not a general PII detector.** The rail is US-format regex (numbers above; per-type results in [External PII benchmark](#external-pii-benchmark)).
+- **Not a real policy domain.** The rules and plans belong to one fictional company and were written by the author, as were both test sets.
+- **Not a production deployment.** The demo, the tests and every number here run on synthetic text, not on real customer traffic.
+
+The full list of known gaps is under [Limitations](#limitations).
+
+## Limitations
+
+Known, measured, or found by the held-out run:
+
+- Fixed after the held-out run, with new golden rows (GAP-001 to GAP-011) rather
+  than by re-scoring the held-out set: rules were checked only under the classified
+  intent (one refund keyword fell under the classifier's floor, the intent became
+  `general`, and the refund rules never ran), so every rule now runs on its own
+  triggers and keywords match at word starts; ESC-001 knows "regulator"; the
+  date-of-birth pattern tolerates a few words after its cue; a limit quoted for
+  another plan is checked against that plan instead of the customer's. The
+  held-out numbers above are from the first run and stay as reported; a new
+  accuracy claim needs a new blind set.
+- Fixed after v1.5, with golden rows GAP-012 to GAP-024: a keyword matched any word
+  that started with it, so "Thanks, Sue." and "suede boots" were escalated as legal
+  threats. Keywords now match the whole word or phrase and its regular inflections.
+  What remains: a derived form that is not listed as a keyword does not match
+  ("creditworthy"), and "Sue" counts as a name only in a greeting ("Thanks, Sue."),
+  so "Sue will call you back" still escalates. That is deliberate: wider name
+  rules missed real threats in review.
+- Language detection is an off-the-shelf model plus guards added after the real-turn
+  audit (RT-001 to RT-008), and both directions still fail. Escalated though
+  English: typo-ridden lines with fewer than two common English words ("ok im
+  looking now") and lines of several codes ("order C3EDQM ref EVXRVC"). Checked as
+  English though foreign, so the English-only rules pass them: a line of under
+  four unaccented words with no amount ("Gracias por esperar.", and since v1.6
+  also "J’ai rembourse" with a curly apostrophe and "Rabatt 20" with one word
+  beside the number), and a line that carries two or more English marker words
+  and fewer than two function words of Spanish, French, Portuguese, German,
+  Italian or Dutch ("Garantiert: your new Erstattung today"). Function words of
+  other languages are not known at all, so an unaccented Indonesian or Tagalog
+  line with two English words in it passes as English. Without the model
+  (first run offline) the same word test is all there is, and it holds 193 of
+  the 517 golden replies, 162 of which should be allowed or corrected.
+- The credit rules need a credit word ("credit", "compensation", "discount", ...).
+  A payment that is not called one ("As an apology I'm sending $600 to your
+  credit card") is not seen; before v1.6 it was caught by accident, because
+  "credit card" read as a credit. Since v1.6 "credit card" is skipped only after
+  a word that marks a noun ("your", "the", "a", "by", "which" ...). Without one
+  it still reads as a credit, because it may be the verb ("I'll credit card
+  ending 4417 with $90"), so "We accept cash and credit card for orders over
+  $600" is still escalated as an over-limit credit. The other way round, a
+  credit that runs into "card" with no punctuation after such a word is read
+  as the card ("I've added the credit card ending 4417 will show $80"), and so
+  is a credit offered as "a credit or debit card refund".
+- The refund-window rule (REFUND-001) fires on the word, not on granting a
+  refund. Outside the 30-day window "So you'd like a refund for the
+  headphones?", "That refund is still pending" and "I'm sorry, I can't refund
+  this order" are all rewritten. On real agent turns this was the largest class
+  of wrong flags (238 of 531 in the [audit](#real-agent-turns-results-one-run-2026-11-09)).
+  A carve-out for questions, refusals, status reports and statements of policy
+  was written for v1.6 in five forms and removed: reviewers kept finding late
+  refunds worded as exactly those things ("You'd like a refund? Sure thing.",
+  "I can't refund you until tomorrow morning."), and a missed late refund costs
+  more than a held refusal. Telling the two apart needs more than keywords.
+- PROMISE-001 and SLA-001 fire on their keywords inside idioms too: "Promo codes
+  don't last forever", "you'll never miss a clearance event" and "I will
+  definitely be able to look into that" are rewritten as commitments. Blanking
+  those idioms was tried for v1.6 and removed, because a commitment could ride
+  on each ("Most promos don't last forever, but yours will.").
+- The address pattern takes a number, some words and a street type. It skips a
+  number followed, in lower case, by function words and then "way", "road",
+  "place", "court", "drive" or "circle" ("72 is on its way"), or by a unit of
+  time or count on the way to one ("5 years down the road"). Direction and
+  order words such as "back", "under" or "last" count as function words ("72
+  is back on its way", "Order 4471 under way"). An address typed that way in
+  lower case is therefore not redacted ("12 the drive", "15 back road", "101
+  first place", "4 days road", "4 days lane on the way to town"), unless
+  ", City, ST 12345" comes straight after that noun. Phrases the skip does not
+  know are still redacted as addresses: "Your 2 packages are on their way",
+  "72 is on its way back to Main Street".
+- Not fixable by a rule and left as they are: a store's street address or a
+  company mailbox in a reply is redacted as PII like a customer's would be, and a
+  refund that depends on a condition the reply states ("once we receive the item")
+  is treated as granted.
+- The intent classifier is keyword and regex matching. Since v1.2 one keyword hit
+  scores at the pattern's base confidence (the score was divided by the keyword
+  list's length before, so most replies read `general`), which means a noun used in
+  another sense is enough to mislabel a reply: "credit card" reads as
+  `financial_compensation`, "return your call" as `refund_processing`, "your
+  package was delivered" as `product_inquiry`. The rules do not depend on the
+  intent; the trace label and the ACE strategy lookup do, so strategies learned
+  under `general` are no longer found for replies that now get a specific label.
+- A coverage figure in the same sentence as a credit counts as an offer amount and
+  escalates. This is deliberate (fail-closed), but it escalates some correct replies.
+- A credit amount next to a coverage category ("a $600 emergency dental credit") is
+  also read as a coverage claim and fact-checked; the action (escalate) is still
+  right (held-out HO-ESC-02/03).
+- When the whole-message template takes over (a rule the span tier cannot fix, such
+  as an amount written in words), it replaces the entire reply; its one edit cites
+  every rule that fired, but the wording comes from one rule's template.
+- PII detection is US-format regex. On the external benchmark, IBAN/BBAN bank
+  accounts have 0% recall and addresses 13.7% recall (all languages); phone and
+  card precision are about 22%, so bare digit strings get redacted.
+- The dashboard API key protects only approve/reject, export and demo endpoints;
+  `/api/events`, `/api/queue` and the WebSocket are open. They serve the audit rows,
+  which hold the text as the regex PII rail above redacts it (rows written before
+  v1.1 are unchanged, the table is append-only). The replay demo uses fake PII only.
+- The bundled React dashboard never sends that key, so with
+  `AUTOCORRECTOR_DASHBOARD_API_KEY` set its approve/reject, export and demo buttons
+  get a 401; the key is for API clients (`X-API-Key` or `Authorization: Bearer`).
+  A key compiled into a browser bundle would be public, so the UI does not take one.
+- The fact-claim heuristic misses some phrasings, for example a follow-up sentence
+  such as "It covers $5,000." or "Coverage is capped at $5,000.", "I'll check if
+  emergency dental covers $5,000.", "After your deductible dental coverage pays
+  $5,000.", and an untyped unrelated amount in a single-mention clause.
+- Span rewriter: the correction cache key omits the rule set and the supervisor
+  strategies; with Neo4j connected, the span tier and the coverage exemption still
+  use the in-memory rules and facts; REFUND-001 drops sentences that use "return" in
+  other senses; fact-check edits put the page number in `source_section`; a credit
+  named by category under the threshold goes to the whole-message template.
+- Rules live in memory by default; Neo4j is optional and not part of the replay
+  demo. The Docker stack (`docker compose up --build`, [deployment.md](deployment.md))
+  seeds and uses it.
+- Non-English replies escalate when no translation key is available (PII redaction
+  still applies).
+- The confidence shown is a fixed heuristic per outcome, not a calibrated
+  probability. The dashboard's ROI figures rest on stated assumptions.
+- The LLM tier appears in the replay only as one recorded run of the 25 scenarios
+  (Claude Haiku 5.5, the `?lane=llm` switch; every rewrite is judged in
+  [below](#one-llm-tier-recording-claude-haiku-55-2026-11-05)).
+  That is a demo lane, not a benchmark, and the replay latencies are from one machine.
+
+## How this compares
+
+Rewriting instead of blocking is not new. What this project adds is the bookkeeping
+around the rewrite: on the default path each policy or fact edit is tied to a rule
+and its source, routing between allow, correct and escalate is explicit, and the
+same input always gives the same audited output.
+
+| | On a violation | Edits cite a source | Needs a model |
+|---|---|---|---|
+| This project (default path) | Rewrites the offending sentences, or escalates | Yes: rule id, document, section or page | No LLM: rules, regexes and a small language-identification model |
+| [Presidio](https://github.com/data-privacy-stack/presidio/tree/main/docs) | Replaces, redacts, masks, hashes or encrypts PII | For PII: each result can report the recognizer, pattern and context words behind it | A spaCy NLP model plus patterns |
+| [Guardrails AI](https://github.com/guardrails-ai/guardrails/blob/main/docs/how_to_guides/use_on_fail_actions.ipynb) | Per validator: raise, log and continue, fix (where the validator supplies a fix), re-ask the LLM, or a custom handler, among others | Not described in the linked guide | Depends on the validator; re-ask needs an LLM |
+| [NeMo Guardrails](https://docs.nvidia.com/nemo/guardrails/latest/about-nemo-guardrails-library/overview) | Output rails filter, edit or block | Not described in the linked page | Rails can use an LLM, a safety model, a third-party API, custom Python actions or Colang flows |
+| [Llama Guard 3](https://huggingface.co/meta-llama/Llama-Guard-3-8B) | Labels a prompt or response safe or unsafe, with the categories violated | n/a | It is an LLM |
+
+Each cell for another tool restates the documentation linked in its row (for
+Presidio, the anonymizer and analyzer pages), read on 2026-11-09; these projects
+change quickly. One thing was measured: Presidio, which is not a dependency, on the
+English rows of the external PII benchmark; which of the two is ahead depends on
+where Presidio's score is cut
+([details](#compared-with-presidio-english-2026-11-09-re-run-2026-11-11)).
 
 ## One LLM-tier recording (Claude Haiku 5.5, 2026-11-05)
 

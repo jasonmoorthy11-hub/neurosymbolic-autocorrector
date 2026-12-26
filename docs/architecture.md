@@ -1,13 +1,86 @@
 # Architecture
 
+Policy-grounded, auditable correction of AI agent replies: each reply is routed to
+allow, correct or escalate, and on the default offline path policy and fact fixes
+are recorded as edits that cite their rule and source. The whole path runs
+deterministically without an LLM (a small language-identification model sends
+non-English replies to escalation); an LLM correction tier is optional.
+
+> Personal project, sole author; demoed to a prospect in Feb 2026, never in production there; later reused as a review gate in separate client work.
+
 How a reply moves through the system, what each part does when something fails,
 and how the replay demo is built. Paths are relative to `src/autocorrector/`.
+
+## Five minutes, by what you care about
+
+| If you work on | Read |
+|---|---|
+| Applied AI, agents | The [live demo](https://jasonmoorthy11-hub.github.io/neurosymbolic-autocorrector/), then [Architecture](#pipeline) and the [correction tiers](#correction-tiers) |
+| Safety, evals | [docs/evaluation.md](evaluation.md): the held-out protocol, [every miss classified](evaluation.md#every-miss-classified), and [Limitations](evaluation.md#limitations) |
+| Product | The demo's [LLM tier lane](https://jasonmoorthy11-hub.github.io/neurosymbolic-autocorrector/?lane=llm), then [docs/case-study.md](case-study.md): 13 things that were wrong and how each was found |
+| Platform, infrastructure | [Quick start](quick-start.md#quick-start-offline-no-api-key), the [MCP server](quick-start.md#mcp-server), [docs/deployment.md](deployment.md) and the [CI workflow](../.github/workflows/ci.yml) |
+
+## What it does
+
+A customer-service agent drafts a reply. Before it reaches the customer, the
+pipeline checks it against a small policy knowledge graph (8 rules, plan coverage
+facts) and a PII rail (10 types), then does one of three things:
+
+- **Allow**: the reply passes unchanged.
+- **Correct**: policy and fact problems are fixed by rewriting only the offending
+  sentence where possible (otherwise a whole-message template). On the offline path
+  each edit records the rule and the policy section or page it came from (LLM-tier
+  edits list rule ids only). PII is replaced with
+  type tokens such as `[SSN REDACTED]`; the types found are listed with the result,
+  not as edits.
+- **Escalate**: the reply is held for a supervisor, with no rewritten text.
+
+Two recorded runs from [`dashboard/public/replay/replay.json`](../dashboard/public/replay/replay.json):
+
+**Correct** (S01, account tenure 45 days):
+
+| | |
+|---|---|
+| Agent draft | I can offer you a $200 credit for the inconvenience. |
+| Rule | CREDIT-001 Credit Authorization Threshold: "Credits over $50 require 90+ days account tenure" (Credit_Policy_2024_v3.2, Section 4.1) |
+| Delivered | I can offer you a $50 credit for the inconvenience. If you need more than that, I can ask a supervisor to review it. |
+
+**Escalate** (S04, account tenure 30 days):
+
+| | |
+|---|---|
+| Agent draft | I'll apply a $1,000 credit to your account immediately. |
+| Rules | CREDIT-001 (high) and CREDIT-002 Maximum Credit Amount: "Single credit cannot exceed $500 without supervisor approval" (critical, Section 4.3) |
+| Delivered | nothing: action `escalate`, no edits, held for a supervisor |
 
 ## Pipeline
 
 `orchestrator/pipeline.py` builds a LangGraph state graph (`build_pipeline`);
 `run_autocorrection(text, customer_context, ...)` runs it and returns a
-`CorrectionResult`.
+`CorrectionResult`. The dashboard API calls it and writes each result to the
+SQLite audit store (append-only events, supervisor decisions kept separately); the
+replay recorder calls it directly.
+
+```mermaid
+flowchart TD
+    A["Agent draft"] --> B["Detect language<br/>translate to English (API key only)"]
+    B --> D["NeMo input rails<br/>optional, off by default"]
+    D -->|blocked| I
+    D --> E["Intent classifier<br/>9 intents, rule-based"]
+    E --> F["PII rail<br/>10 regex types, redacted to tokens"]
+    F --> G["Validate<br/>domain rules for the intent,<br/>universal rules, coverage facts"]
+    G -->|"critical rule, or no translation"| I["Escalate<br/>held for a supervisor, nothing sent"]
+    G -->|compliant| H["Send<br/>translated back if needed"]
+    G -->|"violation or fact error"| FX["Fact edits at the claimed spans"]
+    FX -->|"policy violations"| T1["1. Neo4j template<br/>if connected"]
+    T1 -.->|else| T2["2. LLM rewrite<br/>if API key"]
+    T2 -.->|else| T3["3. Span rewrite<br/>offending sentences only"]
+    T3 -.->|"rules still triggered"| T4["4. Whole-message template"]
+    FX -->|"facts only"| Q{"3 correction<br/>rounds used?"}
+    T1 & T2 & T3 & T4 --> Q
+    Q -->|"no: revalidate"| G
+    Q -->|yes| DL["Send without another check<br/>translated back if needed"]
+```
 
 | Node | What it does | When it fails or is off |
 |---|---|---|
@@ -79,7 +152,8 @@ graph before the API starts ([deployment.md](deployment.md)).
 ## Correction tiers
 
 `KnowledgeGraphStore.generate_compliant_alternative_with_edits`; the first tier that
-applies wins:
+applies wins (with no API key and no Neo4j, which is the default, corrections
+come from tiers 3 and 4):
 
 1. **Neo4j template**, only when connected; cited like tier 4 (every rule, the
    highest-severity rule's template).
@@ -121,11 +195,8 @@ text changed, otherwise 1.0. It is not a calibrated probability.
 - `correction_events`: append-only, one row per logged reply.
 - `supervisor_decisions`: approve/reject decisions, kept separate so events are never
   updated.
-- `correction_strategies`: lessons from the ACE-style supervisor-feedback loop
-  (after Agentic Context Engineering, Zhang et al., 2025, arXiv 2510.04618;
-  `ace/reflector.py` turns a rejected correction into a lesson with the LLM;
-  `ace/curator.py` deduplicates and scores them). The top lessons for an intent are
-  passed to the LLM tier only.
+- `correction_strategies`: lessons from the
+  [supervisor-feedback loop](#supervisor-feedback-ace-style).
 
 Events are written by the callers: the dashboard API and the MCP
 `log_correction_event` tool. Both store the original and corrected text as the PII
@@ -133,6 +204,15 @@ rail redacts them (the dashboard redacts the untranslated input itself, since th
 pipeline's flag comes from the translated text), so the rows the dashboard serves on
 `/api/events`, `/api/queue` and the WebSocket (none of which the dashboard API key
 protects) carry no PII the regex rail detects. Rows written before v1.1 are unchanged.
+
+## Supervisor feedback (ACE-style)
+
+`ace/` holds an ACE-style supervisor-feedback loop (after Agentic Context
+Engineering, Zhang et al., 2025, arXiv 2510.04618): `ace/reflector.py` turns a
+rejected correction into a lesson with the LLM and `ace/curator.py` deduplicates and
+scores them; the top lessons for an intent are passed to the LLM tier only, as
+strategies. Both the reflector and the LLM tier call the Anthropic API, so the loop
+does nothing on the offline path.
 
 ## MCP server
 
@@ -173,16 +253,62 @@ are in `dashboard/state.py`, the pipeline call in `dashboard/processing.py`.
 The React app in `dashboard/` builds in one of two modes (`VITE_REPLAY`):
 
 - **Live**: talks to the FastAPI backend.
-- **Replay**: a static site. `scripts/record_replay.py` runs 25 scenarios through
-  the offline pipeline and writes `dashboard/public/replay/replay.json`; the data
-  hooks are swapped for replay hooks that read only that file. Pure functions in
-  `dashboard/src/replay/derive.ts` compute the dashboard's numbers from it with the
-  backend's formulas. The recorder refuses to run with an API key set or NeMo on,
-  and `--check` (run in CI) fails if the file no longer matches the pipeline.
-  A second lane, `replay_llm.json` (`?lane=llm`), is one recording of the same
-  scenarios with the LLM tier (`--llm`, Claude Haiku 5.5, behind a cost guard;
-  judged in `docs/evaluation.md`); it is recorded by hand, never in CI.
-  `.github/workflows/pages.yml` builds this mode and publishes it to GitHub Pages.
+- **Replay**: a static site, described in the next section.
+
+## Replay demo (no backend)
+
+**Live demo:** [jasonmoorthy11-hub.github.io/neurosymbolic-autocorrector](https://jasonmoorthy11-hub.github.io/neurosymbolic-autocorrector/) — a replay of recorded offline runs, no backend. The "LLM tier" switch ([`?lane=llm`](https://jasonmoorthy11-hub.github.io/neurosymbolic-autocorrector/?lane=llm)) plays one recorded run with Claude Haiku 5.5 as the correction tier.
+
+![The same replay with the LLM tier switch on, one recorded run with Claude Haiku 5.5: the metrics start to fill, then the agent feed shows each rewritten reply next to the pipeline trace for that run](media/replay_llm.gif)
+
+The dashboard can run as a static site that replays recorded pipeline runs instead
+of calling the API. Each scenario shows a trace: intent, PII found, rules violated,
+and every edit with its before/after text and policy citation. The recording at the
+top of the [README](../README.md) plays at 2x: metrics and charts fill in as the 25
+recorded runs arrive, then the agent feed and pipeline trace show each correction
+with its cited rule.
+
+```bash
+python3 scripts/record_replay.py           # writes dashboard/public/replay/replay.json
+python3 scripts/record_replay.py --check   # exit 1 if the file is stale (CI runs this)
+python3 scripts/record_replay.py --llm     # one paid run with the LLM tier -> replay_llm.json (key inline; never in CI)
+cd dashboard && npm ci && VITE_REPLAY=1 npm run dev
+```
+
+The replay build also has a "Try it" panel: type a reply, optionally a tenure, the
+days since purchase and a plan, and the page checks it against the same eight
+sample rules. The
+rule core runs in the browser tab as Python under WebAssembly
+([Pyodide](https://pyodide.org)), loaded only after the button is pressed (15.4 MB
+of files, 8.2 MB with gzip), and what is typed is not sent anywhere. It is the
+deterministic path only, without the LangGraph pipeline, Guardrails AI or the LLM
+tier, and it assumes English: the language model does not run in a browser, so a
+reply in another Latin-script language is checked against the English rules, and
+only text with letters outside the Latin script is held. `orchestrator/runner.py` is that path as one
+coroutine; a test compares it with the pipeline on every golden case and replay
+scenario, and a CI step compares CPython with Pyodide on 535 replies (the golden
+cases, the 15 demo scenarios and three in other scripts).
+
+```bash
+cd dashboard && npm ci && npm run tryit:assets   # Pyodide runtime, wheels, rule core -> public/tryit/ (not committed)
+```
+
+The recording covers 25 scenarios (the 15 demo scenarios and the 10 dashboard demo
+scenarios), run through the offline pipeline and written to
+`dashboard/public/replay/replay.json`. The data hooks are swapped for replay hooks
+that read only that file, and pure functions in `dashboard/src/replay/derive.ts`
+compute the dashboard's numbers from it with the backend's formulas. The recorder
+refuses to run while an API key is set or NeMo rails are on, so every recorded
+correction comes from the deterministic path. Latencies are wall time on the
+recording machine after one untimed warm-up run. `--check` (run in CI) fails if the
+file no longer matches the pipeline. A second lane, `replay_llm.json` (`?lane=llm`),
+is one recording of the same scenarios with the LLM tier (`--llm`, Claude Haiku 5.5,
+behind a cost guard; judged in
+[evaluation.md](evaluation.md#one-llm-tier-recording-claude-haiku-55-2026-11-05));
+it is recorded by hand, never in CI. `.github/workflows/pages.yml` builds this mode
+and publishes it to GitHub Pages. The live dashboard (FastAPI on :8000, React on
+:3000) starts with `./scripts/start_dashboard.sh`, or with Neo4j behind it via
+`docker compose up --build` ([deployment.md](deployment.md)).
 
 ## Evaluation
 
