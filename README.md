@@ -19,11 +19,11 @@ By default no language model is involved: rules, patterns and a small language d
 
 | Test | Result | What it does not show |
 |---|---|---|
-| Blind test, written before the only run | 53 of 60 right (88 %) | Small, and I wrote it myself |
-| Regression suite | 517 of 517 right | Written alongside the code: nothing broke, not how accurate it is |
+| Blind test, written before the only run | 53 of 60 right (88 %) | Small, and I wrote it myself. Of the 7 misses, 5 let a bad reply through, 1 made a correct reply wrong and 1 was held needlessly |
+| Regression suite | 517 of 517 right | Written alongside the code. It shows that nothing broke. It does not measure accuracy |
 | Personal data in a public set of made-up finance texts (English) | finds 47 %; 64 % of what it marks is right | Misses about half, so not a general detector |
 | 19,144 messages people wrote in a public role-play set | flags 0.3 to 3 %, depending on the customer assumed; 28 to 42 % of the flags are right | Most flags on other people's wording were wrong |
 
 The company, its plans and its rules are made up. This demo has not run in production.
 
-Personal project, sole author. [Run it yourself](docs/quick-start.md) · [What went wrong and how I found it](docs/case-study.md) · MIT
+Personal project, built with Claude Code under my direction. [Run it yourself](docs/quick-start.md) · [What went wrong and how I found it](docs/case-study.md) · MIT
