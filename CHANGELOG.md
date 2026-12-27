@@ -25,6 +25,8 @@ the package metadata, the dashboard API and `/health` read.
 - Dashboard development tooling: cross-spawn 7.1.2, typescript-eslint 8.77.0
   (with minimatch 11.0.21) and parse5 8.1.1, which clears every `npm audit`
   finding. None of these packages is in the built dashboard.
+- es-toolkit 1.54.0 (used by the charts), which repairs a high-severity advisory
+  (GHSA-mc5p-3gj7-h877) in versions before 1.53.1.
 
 ## [1.7] - 2026-11-16
 
