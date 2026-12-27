@@ -13,16 +13,16 @@ An AI agent writes a reply to a customer. Before it is sent, this checks it agai
 
 ![The replay dashboard: each correction appears with the rule it cites](docs/media/replay.gif)
 
-By default no language model is involved: rules, patterns and a small language detector, about 12 ms per reply, the same answer every time.
+By default no generative model is involved: rules, patterns and a small language detector, about 12 ms per reply (median on my laptop), and the same input gets the same answer.
 
 ## How good is it?
 
 | Test | Result | What it does not show |
 |---|---|---|
-| Blind test, written before the only run | 53 of 60 right (88 %) | Small, and I wrote it myself. Of the 7 misses, 5 let a bad reply through, 1 made a correct reply wrong and 1 was held needlessly |
-| Regression suite | 517 of 517 right | Written alongside the code. It shows that nothing broke. It does not measure accuracy |
+| Blind test, written before the only run | right action in 53 of 60 (88 %) | Small, and I wrote it myself. Of the 7 misses, 5 let a bad reply through, 1 made a correct reply wrong and 1 was held needlessly |
+| Regression suite | right action in 517 of 517 | Written alongside the code. It shows that nothing broke. It does not measure accuracy |
 | Personal data in a public set of made-up finance texts (English) | finds 47 %; 64 % of what it marks is right | Misses about half, so not a general detector |
-| 19,144 messages people wrote in a public role-play set | flags 0.3 to 3 %, depending on the customer assumed; 28 to 42 % of the flags are right | Most flags on other people's wording were wrong |
+| 19,144 messages people wrote in a public role-play set | flags 0.3 to 3 %, depending on the customer assumed; 28 to 42 % of the flags are right | Fewer than half of the flags on other people's wording were right |
 
 The company, its plans and its rules are made up. This demo has not run in production.
 
