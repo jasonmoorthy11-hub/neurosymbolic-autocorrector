@@ -24,6 +24,6 @@ By default no language model is involved: rules, patterns and a small language d
 | Personal data in a public set of made-up finance texts (English) | finds 47 %; 64 % of what it marks is right | Misses about half, so not a general detector |
 | 19,144 messages people wrote in a public role-play set | flags 0.3 to 3 %, depending on the customer assumed; 28 to 42 % of the flags are right | Most flags on other people's wording were wrong |
 
-The company, its plans and its rules are made up. It has not run in production.
+The company, its plans and its rules are made up. This demo has not run in production.
 
 Personal project, sole author. [Run it yourself](docs/quick-start.md) · [What went wrong and how I found it](docs/case-study.md) · MIT
