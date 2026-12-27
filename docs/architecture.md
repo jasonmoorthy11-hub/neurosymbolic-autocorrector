@@ -64,8 +64,8 @@ The credit and refund rules also leave out what a refusal, a competitor, an earl
 credit, a condition or a policy statement governs (`knowledge_graph/non_offers.py`).
 Each amount and each refund mention is judged by itself. It is excused only when
 listed words join it to the phrase, the clause does not refuse merely the way, the
-place or the time ("by check", "until tomorrow"), and no listed word in the rest of the
-reply refers back to it. A report of an earlier credit needs a past time of its own.
+place or the time ("by check", "until tomorrow"), and no listed word before or
+after it refers back to it. A report of an earlier credit needs a past time of its own.
 A plain offer in its own sentence is corrected there; anything
 between the two is held for a supervisor (`needs_review`).
 

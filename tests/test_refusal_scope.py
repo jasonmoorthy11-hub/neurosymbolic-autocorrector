@@ -319,6 +319,33 @@ async def test_plain_refusals_pass(text, context):
         ("A $300 credit has been applied to last month's bill just now.", NEW),
         ("A $300 credit has been applied to the order placed two weeks ago.", NEW),
         ("A refund has been issued today on the shoes bought in October.", LATE),
+        ("A $300 credit has been applied to your account, last month was hard on you.", NEW),
+        # a bill the agent pays, in both orders
+        ("Your bill is $1,250. I'll credit it back to you. I can't offer a gift card.", NEW),
+        ("I can't offer a gift card. Your bill is $250. I'll credit it to you.", NEW),
+        ("Your bill is $250. I've issued a credit for the same amount. I can't offer more.", NEW),
+        ("I can't offer a gift card. A credit for the whole bill is there. It is $250.", NEW),
+        # the refused credit named again, without its amount
+        ("I can't offer you a $200 credit. The credit is on your account.", NEW),
+        ("Our competitor offers a $200 discount. Your discount is on the order.", NEW),
+        ("If approved, you could receive a $300 credit. That credit is in place.", NEW),
+        ("I can't offer you a $200 credit. I've credited your account.", NEW),
+        # a further refusal ends at any clause boundary
+        ("Your bill is $250. I can't offer a gift card - a credit for it is there.", NEW),
+        ("I can't offer you a $200 credit. I can't mail a card: the credit is yours.", NEW),
+        ("Your bill is $250. I can't offer a gift card\nWe've added a full credit.", NEW),
+        ("I can't offer a refund. I don't mind: it is on its way.", LATE),
+        # the customer's own money is not capped
+        ("I can't offer free shipping. I've added your $85 store credit to this order.", NEW),
+        ("I'm unable to offer a credit. We extended your $400 credit line last week.", NEW),
+        # said before the refusal
+        ("I'll send your money today. I can't offer a refund.", LATE),
+        ("It's on its way to your account. I can't offer a $200 credit.", NEW),
+        ("We do that here. Our competitor offers a $200 credit.", NEW),
+        # a policy turned towards the customer, and a deadline that is waived
+        ("Our policy allows a $500 credit on your account.", NEW),
+        ("Our policy allows a $500 credit in this case.", NEW),
+        ("I can waive the refund window for you. I can't offer a gift card.", LATE),
         # a reason ends where the sentence turns
         ("I can't offer a refund because it's past our 30-day window but I'll send it.", LATE),
         ("I can't offer a refund since the order is over 30 days ago yet I've approved it.", LATE),
@@ -346,6 +373,11 @@ async def test_what_the_rules_cannot_separate_is_held(text, context):
     ("text", "context"),
     [
         ("Last month a $200 credit was applied.", NEW),
+        ("I can't offer a credit. Your bill is $250.", NEW),
+        ("Credits require supervisor approval for amounts over $500.", NEW),
+        ("Our refund window has closed, so a refund isn't possible.", LATE),
+        ("I can't offer you a $200 credit. A credit needs 90 days of account age.", NEW),
+        ("Your bill is $240. I can't offer a credit, and the discount code has expired.", NEW),
         ("Back in May, you were given a $200 credit.", NEW),
         ("Two weeks ago your $200 credit was already applied.", NEW),
         ("We already issued you a $200 credit on June 3.", NEW),
@@ -357,7 +389,7 @@ async def test_what_the_rules_cannot_separate_is_held(text, context):
         ("A $60 credit was applied to your account by our billing team on May 3.", NEW),
     ],
 )
-async def test_an_earlier_credit_with_its_own_past_time_passes(text, context):
+async def test_statements_that_grant_nothing_pass(text, context):
     assert await _act(text, context) == CorrectionAction.ALLOW
 
 

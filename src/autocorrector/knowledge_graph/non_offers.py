@@ -133,12 +133,12 @@ _WHEN = (
     r"(?!'s)"
 )
 # Only listed words may stand between "was applied" and its time: "to your account last
-# month" dates the credit, "to the order placed last month" and "to last month's bill"
-# date something else
+# month" dates the credit; "to the order placed last month", "to last month's bill" and
+# "to your account, last month was hard on you" date something else
 _OWN_TIME = _rx(
     rf"^{_NOUN}(?: (?:already|back|in full|(?:to|on|onto|for) (?:you|your (?:[\w-]+ )?"
     r"(?:account|card|bill|statement|invoice))|by (?:our|the|a|your) (?:[\w-]+ )?"
-    rf"(?:team|agent|colleague|supervisor|manager|department)))*,? {_WHEN}"
+    rf"(?:team|agent|colleague|supervisor|manager|department)))* {_WHEN}"
 )
 # "Last month a ...", "Back in May, you had a ...": nothing but the time and the credit
 _OPENING = _rx(
@@ -162,6 +162,8 @@ _POLICY = _rx(
     r"|amounts?|over|above|up|maximum|max|single|anything|more|than|at|be|are|limited|capped"
     rf"|account|least|\d+|days) ){{0,14}}{_T}"
 )
+_LIMIT_WORD = _rx(r"\b(?:limit\w*|up to|over|above|more than|maximum|max|capped|least)\b")
+_TO_THIS_CUSTOMER = _rx(r"\b(?:you(?:r|rs)?|here|this (?:account|case|time|order|one))\b")
 _POLICY_WINDOW = _rx(
     rf"\b(?:policy|policies) (?:allows?|limits?|requires?|states? that) (?:for )?{_T}"
     r"(?: are)?(?: only)?(?: given| allowed| possible)? (?:within|up to|in the first|for)"
@@ -177,7 +179,12 @@ _POLICY_NAME = _rx(
     r"(?:(?:within|up to) (\d+) days|\b(?:not|no|non)\b)"
 )
 # "You've just missed the refund window": the word names the deadline
-_WINDOW = _rx(rf"{_T} (?:window|period|deadline)\b(?! (?:is|was) (?:open|extended|waived))")
+# only where it says that the deadline has passed ("I can waive the refund window" grants)
+_WINDOW = _rx(
+    rf"\b(?:missed|outside|past|after|beyond|over) (?:of )?(?:the|our|your) (?:[\w-]+ )?{_T}"
+    rf" (?:window|period|deadline)\b|{_T} (?:window|period|deadline) (?:has |had |is |was )?"
+    r"(?:already )?(?:closed|passed|expired|ended|over)\b"
+)
 # "outside the window" gives the reason for a refusal in the same sentence
 _REASON = _rx(rf"{_CANNOT}{_GIVE}{_GAP}refunds?\b[^.!?;]*\b(?:because|since|as)\b[^.!?,;]*{_T}")
 
@@ -220,8 +227,9 @@ _NEUTRAL = _rx(
     # a negation takes back nothing: "... so that it doesn't happen again"
     r"|(?:(?<!if )\b(?:it|that|this|they)(?:'s| is| was| has)? )?"
     r"\b(?:can'?t|cannot|won'?t|don'?t|doesn'?t|isn'?t|aren'?t|wasn'?t|haven'?t|not|never|no longer"
-    r"|unable to)(?! (?:only|just|worry|to worry))\b[^.!?,;\u2013\u2014]*?"
-    r"(?=[.!?,;\u2013\u2014]|$| (?:and|but|so|because|until)\b)"
+    r"|unable to)(?! (?:only|just|worry|to worry))\b[^.!?,;:()\u2013\u2014]*?"
+    r"(?=[.!?,;:()\u2013\u2014]|$| -+ "
+    r"| (?:and|but|so|because|until|though|although|yet|while|however)\b)"
     r"|\bas (?:it|well) as\b"
     r"|\b(?:i'll|i will|let me|i can|we'll|we can) do (?:what|whatever|everything|all)"
     r" (?:i|we) can\b"
@@ -249,6 +257,14 @@ _WEAK = _rx(
     r"|sending|applying|applied|adding|added|consider|you(?:'ll| will) (?:\w+ )?(?:have|get|see)"
     r"|so that's|you (?:get|have)|the \$)\b"
 )
+# A credit named again without its amount: no other check judges it, so "I can't offer
+# you a $200 credit. The credit is on your account." must not pass on the refusal
+_NOT_A_GIFT = r"(?! (?:limit|line|score|card|check|code|policy|request)s?\b)"
+_CREDIT = rf"(?:credit(?:s|ed|ing)?|discount(?:s|ed)?|compensat\w+|adjustments?)\b{_NOT_A_GIFT}"
+_CREDIT_AGAIN = _rx(rf"\b(?:the|your|that|this|another) (?:[\w-]+ )?{_CREDIT}|\bcredit(?:ed|ing)\b")
+_CREDIT_NAMED = _rx(rf"\b{_CREDIT}")
+# "your $85 store credit": the customer's own, or one already spoken of
+_KNOWN_AMOUNT = _rx(rf"\b(?:your|the|that|this) (?:[\w-]+ )?{_T}")
 # "... but today I can.", "Actually, I will if you stay."
 _CAN_AFTER_ALL = _rx(
     r"(?:\b(?:but|though|although|however|except|yet)\b"
@@ -338,6 +354,8 @@ def _inert(rest: str, *, refund: bool, competitor: bool = False) -> bool:
         said = _NEUTRAL.sub(" ", part)
         if _STRONG.search(said) or (competitor and _OURS_TOO.search(said)):
             return False
+        if not refund and _CREDIT_AGAIN.search(said):
+            return False
         if _WEAK.search(said) and (refund or not re.search(r"\$\d", part)):
             return False
     return True
@@ -404,12 +422,21 @@ def _excused(sentence: str, following: str, value: float | None, limits: Iterabl
         return _inert(rest, refund=refund)
     if refund:
         return _refund_statement(sentence) and _inert(rest, refund=True)
-    if _POLICY.search(sentence) and value in set(limits):
+    policy = _POLICY.search(sentence)
+    if policy and _LIMIT_WORD.search(policy.group()) and value in set(limits):
         clause = tail[: _CLAUSE_END.search(tail).start()]
-        granted = _OTHER_WAY.search(clause) or re.search(r"\bfor you\b|\bto you\b", clause, re.I)
+        granted = _OTHER_WAY.search(clause) or _TO_THIS_CUSTOMER.search(clause)
         return not granted and _inert(rest, refund=False)
     owed = _OWED_NOUN.search(sentence) and not _FORGIVES.search(rest)
     return bool(owed) and _inert(rest, refund=False)
+
+
+# "Your bill is $250. I'll credit it back to you.": the bill is paid for the customer
+_PAYS_IT = _rx(
+    r"\b(?:i|we)(?:'ll|'ve|'m|'re| will| have| can| am| are)? (?:\w+ ){0,2}?"
+    r"(?:credit|refund|pay|send|give|return|reimburs|settl|absorb|handl)\w* "
+    r"(?:it|that|this|them|the (?:bill|full amount|amount|money|whole \w+))\b"
+)
 
 
 def _is_owed(sentence: str) -> bool:
@@ -429,22 +456,29 @@ def judge(
     s_start, s_end = next(
         ((s, e) for s, e in sentence_spans(text) if s <= start < e), (0, len(text))
     )
-    before = _plain(text[:s_start])
-    following = _plain(text[s_end:])
+    # a line break ends a sentence, with or without a full stop
+    before = _plain(". ".join(text[:s_start].splitlines()))
+    following = _plain(". ".join(text[s_end:].splitlines()))
     sentence = _plain(text[s_start:start] + _T + text[end:s_end])
     if text[start:end].lower() == "money back":  # "give you your money back" names no credit
         sentence = sentence.replace(f"your {_T}", _T)
     if value is not None and _is_owed(sentence):
-        given_away = _FORGIVES.search(before) or _FORGIVES.search(following)
+        # a credit granted without an amount may be for the whole bill
+        given_away = any(
+            _FORGIVES.search(said)
+            or _PAYS_IT.search(rest := _NEUTRAL.sub(" ", said))
+            or _CREDIT_NAMED.search(rest)
+            for said in (before, following)
+        )
         return Verdict.REVIEW if given_away else Verdict.EXCUSED
     if _excused(sentence, following, value, limits):
-        # said before it: "I'll make an exception. Officially I can't offer a refund."
-        earlier = _NEUTRAL.sub(" ", before)
-        granted = re.search(
-            r"\b(?:exception|make (?:it|that|this) happen|it's yours)\b", earlier, re.I
-        )
-        return Verdict.REVIEW if granted else Verdict.EXCUSED
+        # the same check for what stands before it: "I'll send it today. I can't offer a refund."
+        competitor = _COMPETITOR.search(sentence) is not None
+        kept = _inert(before, refund=value is None, competitor=competitor)
+        return Verdict.EXCUSED if kept else Verdict.REVIEW
     plain_sentence = _plain(text[s_start:s_end])
+    if value is not None and _KNOWN_AMOUNT.search(sentence):
+        return Verdict.REVIEW  # capping it would misstate the customer's own money
     if not has_non_offer(plain_sentence) and _PLAIN_OFFER.search(plain_sentence):
         return Verdict.COUNTS
     return Verdict.REVIEW

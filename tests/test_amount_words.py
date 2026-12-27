@@ -26,10 +26,20 @@ OLD = {"account_tenure_days": 400, "days_since_purchase": 5}
         ("We're crediting you with six hundred dollars.", 600),
         ("a hundred dollar loyalty discount", 100),
         ("a seven-hundred-dollar credit", 700),
+        ("a six hundred goodwill credit", 600),
+        ("a credit of seven hundred", 700),
+        ("a seven  hundred  dollar credit", 700),
+        ("I can offer you eight hundred dollars", 800),
+        ("eight hundred in compensation", 800),
     ],
 )
 def test_amounts_in_words(text, value):
     assert [v for *_, v in credit_amounts_in_words(text)] == [value]
+
+
+def test_a_percentage_is_no_amount():
+    assert credit_amounts_in_words("Members get a discount of sixty percent.") == []
+    assert credit_amounts_in_words("A credit of a hundred and twenty hours.") == []
 
 
 @pytest.mark.parametrize(
@@ -61,6 +71,7 @@ async def test_a_credit_in_words_on_a_new_account_is_corrected():
         "A hundred thanks for your patience.",
         "You have a thousand credits in your game wallet.",
         "The store card has a seven hundred dollar credit limit.",
+        "The course is worth a hundred and twenty credit hours.",
         # honest statements an earlier, wider version turned into "$50"
         "I'm putting $250 on your credit card for the order you just confirmed.",
         "We've reduced your balance by $200 after the payment you made this morning.",

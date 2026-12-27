@@ -16,7 +16,7 @@ non-English replies to escalation); an LLM correction tier is optional.
 **Results at a glance** (commands and full output in [docs/evaluation.md](docs/evaluation.md)):
 
 - **What it does:** checks each reply against 8 policy rules, plan coverage facts and a 10-type PII rail, then allows, corrects or escalates it. No LLM on the default path; about 12 ms per reply.
-- **Regression suite:** 517/517 actions correct on the golden set. Those cases were written alongside the code, so this shows nothing broke, not how accurate it is. A [mutation run](docs/evaluation.md#mutation-score-how-much-of-the-rule-set-the-golden-suite-pins-down) found the suite noticed only 43 of 104 single changes to the rules; with 56 rows written against the survivors it notices 98.
+- **Regression suite:** 517/517 actions correct on the golden set. Those cases were written alongside the code, so this shows nothing broke, not how accurate it is. A [mutation run](docs/evaluation.md#mutation-score-how-much-of-the-rule-set-the-golden-suite-pins-down) found the suite noticed only 43 of 104 single changes to the rules; with 56 rows written against the survivors it notices 97.
 - **Blind test:** 53/60 actions correct (88.3%, 95% CI 77.8–94.2) on a held-out set written from the policy text and committed before its only run.
 - **External PII benchmark:** precision 63.6%, recall 46.5% on the English rows of a public synthetic finance set. The regex rail misses about half of the spans.
 - **Real agent turns:** on 19,144 human-written agent turns from a public role-play dataset, the pipeline flagged about 0.3% where the refund rule cannot fire, and about 3 in 10 of those flags were right (16 of 57 and 15 of 50). Most flags on other people's wording were wrong. The [audit](docs/evaluation.md#real-agent-turns-results-one-run-2026-11-09) lists every class; two were fixed afterwards; the other two, among them the largest (the refund rule firing on the word), were not; the data was not re-scored.
@@ -334,8 +334,8 @@ Known, measured, or found by the held-out run:
   as the card ("I've added the credit card ending 4417 will show $80"), and so
   is a credit offered as "a credit or debit card refund".
 - A refusal, a competitor, an earlier credit, a condition or a policy statement
-  excuses only the amount or refund it governs, and only if nothing else in the
-  reply could deliver it. What the rules cannot tell apart is held for a
+  excuses only the amount or refund it governs, and only if no word the rules know
+  refers back to it elsewhere in the reply. What they cannot tell apart is held for a
   supervisor, so some honest replies are held too: "Our competitor's $200 credit is
   a promotion that we don't have.", "I understand you want a $500 credit, but I'm
   unable to offer that amount." What refers back to the refused thing is a list of

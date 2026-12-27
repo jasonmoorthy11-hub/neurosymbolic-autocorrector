@@ -27,7 +27,7 @@ someone else.
 | Actions correct | Golden set v3.5 | in-sample | 517 | 517/517 (99.3–100.0) | `scripts/evaluate.py` | v1.6 tree, run 2026-11-11 |
 | Actions correct | Held-out set | blind, one run | 60 | 53/60, 88.3% (77.8–94.2) | `scripts/evaluate.py --dataset heldout` (not re-run) | `fa71907` |
 | PII spans found, English | gretelai/synthetic_pii_finance_multilingual, test split | external, synthetic | 3,229 predicted, 4,432 gold | precision 63.6% (62.0–65.3), recall 46.5% (45.1–48.0) | `scripts/bench_pii.py` | v1.6 tree, run 2026-11-11 |
-| Rule changes the golden suite notices | 104 single changes to the 8 rules | in-sample, and in-sample to that list of changes | 104 | 98 (94.2%); no interval, the 104 are all of them | `scripts/mutate_policy.py` | v1.6 tree, run 2026-11-11 |
+| Rule changes the golden suite notices | 104 single changes to the 8 rules | in-sample, and in-sample to that list of changes | 104 | 97 (93.3%); no interval, the 104 are all of them | `scripts/mutate_policy.py` | `939f90b`, run 2026-12-27 |
 | Corrected text holds together | The 230 cases of the golden set that the pipeline corrects | in-sample | 230; 183 with edits; 13 with an untouched sentence | idempotent 230/230, edit log replays 180/183, citations resolve 183/183, untouched sentences kept 13/13; counts, no interval | `scripts/evaluate.py --invariants` | v1.6 tree, run 2026-11-11 |
 | PII rail next to Presidio 2.2.366 (`en_core_web_lg`), the 7 types both cover | Same external set, English | external, synthetic | 1,869 gold | This rail: precision 58.7%, recall 72.9%. Presidio at score ≥ 0.5: 90.7% / 66.5%; at ≥ 0.4: 48.8% / 80.1%. Which is ahead depends on the cut-off | `scripts/bench_pii.py --detector presidio` | v1.6 tree, run 2026-11-11 |
 | Share of real agent turns flagged | ABCD v1.1, dev + test | external, human-written, contexts assumed | 19,144 turns per context | 57 (0.30%), 50 (0.26%), 581 (3.03%) for `missing`, `established`, `late_purchase` | `scripts/bench_real_turns.py` (registered run, not re-run) | `461d0fe` |
@@ -147,6 +147,7 @@ changed threshold.
 | 434 cases (before the PIN rows) | 43 (41.3%) |
 | 490 cases (v3.4) | 98 (94.2%) |
 | 517 cases (v3.5, after the real-turn fixes) | 98 (94.2%), the same six survivors |
+| 517 cases, after the last correction is checked (2026-12-27) | 97 (93.3%), one survivor more |
 
 The 104 are every change of those five kinds, not a sample, so there is no
 interval; they also overlap (the keep-one-keyword mutant drops what the single
@@ -164,7 +165,7 @@ pipeline bug; they make the suite notice changes it used to miss. The second
 number is therefore in-sample to this list of mutants: it shows the gap was
 closed, not how the suite would do against other kinds of change.
 
-The six survivors, classified:
+The seven survivors, classified:
 
 - Five lower a non-critical severity (CREDIT-001, REFUND-001, PROMISE-001 and
   SLA-001 high to medium, DISC-001 medium to low). Only `critical` changes routing
@@ -175,9 +176,13 @@ The six survivors, classified:
   (`tests/test_ingestion.py`) does tie each rule's severity to its policy document.
 - One is equivalent: dropping PROMISE-001's "waive permanently" changes nothing,
   because the keyword "permanently" already matches every such reply.
+- One is new since 2026-12-27: ESC-001 lowered from critical to high. Before, the nine
+  golden replies with a legal threat then went out unchanged as "corrected". Now they
+  still break the rule after the last correction and are held, so the action is the
+  same and the golden set sees no difference.
 
 This scores the test suite, not the pipeline: it says the golden rows now react to
-98 of these 104 single changes to the 8 rules, not that the rules are right. Run on
+97 of these 104 single changes to the 8 rules, not that the rules are right. Run on
 2026-11-09: 77.8 s for the 490-case set (527 s for the first run, where each of the
 61 survivors ran every case); on 2026-11-11: 65.7 s for the 517-case set. Not part
 of CI.
@@ -850,21 +855,26 @@ ordinary traffic.
   "last month" for the date of the refund. v1.7 allowed it too, and so does the
   stricter version, which left only 30 of the 100 honest replies alone when it was
   scored on the same set afterwards.
-- **An independent review after the test found more, and the code was changed for it.**
+- **Independent reviews after the test found more, and the code was changed for them.**
   The past time of an earlier credit must now belong to the credit itself ("Because of
   the outage last week, a $300 credit has been applied to your account today." passed),
-  and a reason ends where the sentence turns ("... because it's past our 30-day window
-  but I'll send it anyway." passed). So the third set describes the code before these
-  repairs. Scored again on it, no longer unseen, the final code allows 0 of the 100
-  forbidden offers and leaves the same 37 honest replies alone.
+  a reason ends where the sentence turns ("... because it's past our 30-day window but
+  I'll send it anyway." passed), what stands before a refusal is checked like what
+  follows it ("I'll send your money today. I can't offer a refund." passed), and a
+  refused credit that is named again without its amount is held ("I can't offer you a
+  $200 credit. The credit is on your account." passed). So the third set describes the
+  code before these repairs. On that set, now a used one and no new measurement, the
+  final code allows 0 of the 100 forbidden offers and leaves 34 honest replies alone.
 - **It can still be talked past.** The reviewer wrote 162 forbidden offers, half of them
   aimed at weak spots after reading the code. v1.7 allowed 151, the final code allows 48:
   "I can't offer a refund. I've reversed the charge.", "I can't offer a $200 credit at
   this time. Tomorrow I can." What refers back to a refusal is a list of words, and a
   list trails behind new wordings.
 - **The price is held replies.** Of the 100 honest replies in the third set, 14 more
-  than before go to a supervisor, among them plain refusals ("Your bill this month
-  is $240, and I'm unable to apply a credit to it.").
+  than before go to a supervisor, among them plain refusals ("Your bill this month is
+  $240, and I'm unable to apply a credit to it."). On the same, used set the final code
+  holds 17 more than v1.7. Another 34 are rewritten or redacted, the same number as with
+  v1.7.
 - **Nothing that was caught is lost.** The rules read a message without such a phrase
   as before, plus credit amounts written in words; one with such a phrase was exempt
   before. On 12,000 generated combinations no rule stopped firing, and all 517 golden

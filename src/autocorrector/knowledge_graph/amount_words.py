@@ -25,24 +25,41 @@ _TENS = {
 }  # fmt: skip
 _UNIT = "|".join(_UNITS)
 _TEN = "|".join(_TENS)
-_BELOW_100 = rf"(?:(?:{_TEN})(?:[ -](?:{_UNIT}))?|{_UNIT})"
+_GAP = r"[ \t-]+"
+_BELOW_100 = rf"(?:(?:{_TEN})(?:{_GAP}(?:{_UNIT}))?|{_UNIT})"
 _WORDS = (
-    rf"(?:(?:{_BELOW_100})[ -](?:hundred|thousand|grand)"
-    rf"(?:[ -](?:{_UNIT})[ -]hundred)?(?:[ -](?:and )?{_BELOW_100})?"
-    rf"|(?:{_TEN})(?:[ -](?:{_UNIT}))?)"
+    rf"(?:(?:{_BELOW_100}){_GAP}(?:hundred|thousand|grand)"
+    rf"(?:{_GAP}(?:{_UNIT}){_GAP}hundred)?(?:{_GAP}(?:and[ \t]+)?{_BELOW_100})?"
+    rf"|(?:{_TEN})(?:{_GAP}(?:{_UNIT}))?)"
 )
-# Words count as money only before a money word ("a hundred thanks" does not), and a
-# "credit limit" gives nothing
-_WORD_MONEY = re.compile(
-    rf"(?<![\w-])({_WORDS})(?=[ -](?:dollars?|bucks)\b(?! credit (?:limit|line|score)))",
-    re.IGNORECASE,
-)
-_CREDIT_WORDS = ["credit", "compensation", "discount", "adjustment", "goodwill"]
+# Words count as money only before a money word, right before a credit word or after
+# "credit of" ("a hundred thanks" does not count), and a "credit limit" gives nothing
+_NO_GIFT = r"[ \t]+(?:limit|line|score|card|check|hour|application)s?\b"
+_CREDIT = r"(?:credit|compensation|discount|adjustment)"
+_WORD_MONEY = [
+    re.compile(
+        rf"(?<![\w-])({_WORDS})(?:"
+        rf"(?={_GAP}(?:dollars?|bucks)\b(?![ \t]+credit{_NO_GIFT}))"
+        r"|(?=[ \t]+(?:(?:in|of)[ \t]+)?(?:(?:goodwill|courtesy|service|store|account)[ \t]+)?"
+        rf"{_CREDIT}\b(?!{_NO_GIFT})))",
+        re.IGNORECASE,
+    ),
+    re.compile(
+        rf"\b{_CREDIT}[ \t]+(?:of|worth)[ \t]+((?>{_WORDS}))\b"
+        r"(?![ \t-]+(?:percent|per cent|points?|days?|months?|hours?|miles)\b)",
+        re.IGNORECASE,
+    ),
+]
+# The credit rules' own keywords
+_CREDIT_WORDS = [
+    "credit", "compensation", "discount", "adjustment", "goodwill", "complimentary",
+    "offer you", "offer your",
+]  # fmt: skip
 
 
 def _value(words: str) -> float:
     total = current = 0
-    for word in re.split(r"[ -]", words.lower()):
+    for word in re.split(r"[ \t-]+", words.lower()):
         if word in ("thousand", "grand"):
             total, current = total + max(current, 1) * 1000, 0
         elif word == "hundred":
@@ -54,7 +71,13 @@ def _value(words: str) -> float:
 
 def credit_amounts_in_words(text: str) -> list[tuple[int, int, float]]:
     """Amounts in words in a sentence with a credit word, as (start, end, value)."""
-    found = [(*m.span(1), _value(m.group(1))) for m in _WORD_MONEY.finditer(text)]
+    found = sorted(
+        {
+            (*m.span(1), _value(m.group(1)))
+            for pattern in _WORD_MONEY
+            for m in pattern.finditer(text)
+        }
+    )
     if not found:
         return []
     sentences = [
