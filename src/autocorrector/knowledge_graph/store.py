@@ -281,7 +281,8 @@ class KnowledgeGraphStore:
         violations whenever the classifier fell back to ``general``.)
 
         A rule triggers only when ALL of these are true:
-        1. At least one keyword matches (and text is not a non-offer context for credit rules)
+        1. At least one keyword matches (for credit and refund rules, outside what a
+           refusal or another non-offer phrase governs, see ``non_offers.judge``)
         2. The extracted dollar amount exceeds the amount_threshold (if defined)
         3. All conditions are met (e.g., tenure < 90 days)
         If a rule has no conditions, only keyword + amount_threshold are checked.
@@ -303,7 +304,7 @@ class KnowledgeGraphStore:
             rules,
             text,
             customer_context,
-            lambda keywords: self._offer_amounts(text, keywords, customer_context),
+            lambda checked, keywords: self._offer_amounts(checked, keywords, customer_context),
         )
 
     # --- Fact Verification ---

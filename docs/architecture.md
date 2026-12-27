@@ -17,14 +17,15 @@ and how the replay demo is built. Paths are relative to `src/autocorrector/`.
 | `guardrails_check` | PII rail (`guardrails/validators.py`, 10 regex types) through a Guardrails AI guard built with telemetry off (`guardrails/telemetry.py`); matched PII is replaced with tokens and the redacted text is used from here on | — |
 | `validate` | Policy rules and coverage facts from the knowledge-graph store | If the policy check or the fact check raises, it is logged, `validation-unavailable` is added to the guardrails applied and the reply is escalated (fail-closed); what the other check found is kept |
 | `correct` | Fact edits at the claimed spans, then the correction tiers | The policy rewrite raises → logged; the text keeps only its fact edits |
-| `allow` / `deliver` | Return the text (translated back if needed) | — |
+| `allow` | Return the text (translated back if needed) | — |
 | `escalate` | Returns no text: held for a supervisor; runs the PII rail first if an early exit (a NeMo block) skipped it | — |
 
 Routing after `validate` (`route_after_validation`): translation failed or a check
 raised → escalate; compliant → allow; any critical violation → escalate; otherwise correct. After
 `correct`, the corrected text goes back through `validate`, so it can be allowed,
-corrected again or escalated. After `AUTOCORRECTOR_MAX_CORRECTION_ATTEMPTS` rounds
-(default 3) the text is delivered without another check. A changed text is reported
+corrected again or escalated. A text that still breaks a rule after
+`AUTOCORRECTOR_MAX_CORRECTION_ATTEMPTS` corrections (default 3) is escalated, with
+`correction-unresolved` added to the guardrails applied. A changed text is reported
 as CORRECT even when it leaves through `allow` (for example PII-only redaction).
 
 ## Policy store
@@ -58,6 +59,18 @@ coverage statement (assigned to a category, equal to that plan's limit, in a
 sentence shaped like a statement of coverage with no transfer verb and no rule
 keyword). Everything else counts as an offer. This fails closed: an unclear amount
 is treated as money being offered.
+
+The credit and refund rules also leave out what a refusal, a competitor, an earlier
+credit, a condition or a policy statement governs (`knowledge_graph/non_offers.py`).
+Each amount and each refund mention is judged by itself. It is excused only when
+listed words join it to the phrase, the clause does not refuse merely the way, the
+place or the time ("by check", "until tomorrow"), and no listed word in the rest of the
+reply refers back to it. A report of an earlier credit needs a past time of its own.
+A plain offer in its own sentence is corrected there; anything
+between the two is held for a supervisor (`needs_review`).
+
+An offer without a credit word ("I'll take $60 off") is not read. An amount in words is
+read in a sentence with one ("a seven hundred dollar credit", `knowledge_graph/amount_words.py`).
 
 With Neo4j connected (`AUTOCORRECTOR_NEO4J_*`, `scripts/seed_neo4j.py`), rules,
 facts and correction templates are read with parameterized Cypher. The seed
@@ -152,7 +165,11 @@ optional API key (`AUTOCORRECTOR_MCP_API_KEY`, compared in constant time).
 - Prompt: `review_correction`, a template for a supervisor's review of one correction.
 
 The tools do not run the LangGraph pipeline: there is no translation (non-English
-text always escalates) and no revalidation.
+text always escalates) and one correction, not three. `get_correction` returns a null
+`corrected_text` when a person has to decide, and `reason` says why:
+`translation-unavailable`, `supervisor-required` (`validate_action` escalates the
+original) or `correction-unresolved` (the correction, checked again, still breaks a
+rule).
 `scripts/test_mcp_client.py` starts the server over stdio, calls each tool and reads
 each resource.
 
@@ -200,8 +217,10 @@ character spans. Results and protocol: [evaluation.md](evaluation.md).
 |---|---|
 | NeMo missing or erroring | pass through |
 | Policy or fact check raises | logged; `validation-unavailable` added to the guardrails applied; escalate (fail-closed) |
+| Still a violation after the last correction | `correction-unresolved` added to the guardrails applied; escalate |
+| A refusal and an offer the rules cannot separate | the violation carries `needs_review`; escalate |
 | No translation for non-English text | escalate (PII still redacted) |
-| Policy rewrite raises | logged; text keeps only its fact edits |
+| Policy rewrite raises | logged; text keeps only its fact edits and is checked again |
 | LLM refuses, truncates or stops early | next tier |
 | Unclear amount next to a credit | counted as an offer (may escalate) |
 | Critical rule | escalate, nothing sent |

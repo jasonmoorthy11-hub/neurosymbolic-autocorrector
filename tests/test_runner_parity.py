@@ -115,8 +115,8 @@ def _facts_raise_on_the_second_check(kg: KnowledgeGraphStore) -> None:
 @pytest.mark.parametrize(
     ("patch", "action", "marks"),
     [
-        (_generation_raises, CorrectionAction.CORRECT, []),
-        (_never_fixes, CorrectionAction.CORRECT, []),
+        (_generation_raises, CorrectionAction.ESCALATE, ["correction-unresolved"]),
+        (_never_fixes, CorrectionAction.ESCALATE, ["correction-unresolved"]),
         (_makes_it_critical, CorrectionAction.ESCALATE, []),
         (_facts_raise_on_the_second_check, CorrectionAction.ESCALATE, ["validation-unavailable"]),
     ],
@@ -133,8 +133,8 @@ async def test_runner_matches_the_pipeline_on_patched_stores(patch, action, mark
     )
     plain = await run_deterministic(text, _NEW_CUSTOMER, kg_store=stores[1])
     assert _comparable(plain) == _comparable(graph)
-    # and the outcome is the one this branch gives: at the attempt limit the text
-    # is delivered as it stands, marked "correct", as the pipeline does
+    # and the outcome is the one this branch gives: a reply that still breaks a rule
+    # at the attempt limit is held
     assert plain.action_taken == action
     assert [m for m in plain.guardrails_applied if m != "pii-detection"] == marks
     assert "123-45-6789" not in plain.corrected_text

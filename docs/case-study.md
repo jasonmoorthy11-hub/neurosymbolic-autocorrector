@@ -22,8 +22,11 @@ confirm a test fails. The numbers come from [evaluation.md](evaluation.md).
   `translation-unavailable`. The MCP `validate_action` tool also escalates
   non-English text. (`7ee1a40`)
 - **Principle:** fail-open is right for an optional safety layer, but a failure that
-  skips the policy check should not end in "allowed". The last such path, a policy or
-  fact check that raises, now escalates with the tag `validation-unavailable` (v1.1).
+  skips the policy check should not end in "allowed". A policy or fact
+  check that raises escalates with the tag `validation-unavailable` (v1.1). A later
+  review found two more such paths, a refusal that switched off the credit rules and
+  a last rewrite nobody checked; both hold the reply now
+  ([evaluation](evaluation.md#the-refusal-exemption-narrowed-2026-12-27)).
 
 ## 2. The demo called an escalation a correction
 

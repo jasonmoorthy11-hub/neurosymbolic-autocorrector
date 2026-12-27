@@ -86,7 +86,7 @@ class TestRules:
             credit_rules,
             text,
             context,
-            lambda keywords: store._offer_amounts(text, keywords, context),
+            lambda checked, keywords: store._offer_amounts(checked, keywords, context),
         )
         # $200 > CREDIT-001's $50 under 90 days; under CREDIT-002's $500
         assert [v.rule_id for v in direct] == ["CREDIT-001"]
@@ -103,7 +103,7 @@ class TestRules:
             credit_rules,
             text,
             context,
-            lambda keywords: store._offer_amounts(text, keywords, context),
+            lambda checked, keywords: store._offer_amounts(checked, keywords, context),
         )
         assert direct == []
 

@@ -24,7 +24,8 @@ from autocorrector.models import FactCheckResult
 AMOUNT_PATTERN = re.compile(r"\$(\d+(?:,\d{3})*(?:\.\d{2})?)")
 
 # A sentence ends at .!? before an uppercase letter, amount or digit, or at a line break
-_SENTENCE_BREAK = re.compile(r"(?<=[.!?])[ \t]+(?=[\"'(\[]?[A-Z$\d])|[ \t]*\n\s*")
+# (tried once per run of spaces, or a long run takes quadratic time)
+_SENTENCE_BREAK = re.compile(r"(?<=[.!?])[ \t]+(?=[\"'(\[]?[A-Z$\d])|(?<![ \t])[ \t]*\n\s*")
 _ABBREVIATION = re.compile(
     r"(?:^|[\s(])(?:e\.g|i\.e|etc|approx|vs|incl|est|no|dr|mr|mrs|ms|st|jr|sr)\.$",
     re.IGNORECASE,

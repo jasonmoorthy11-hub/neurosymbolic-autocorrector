@@ -194,7 +194,7 @@ async def _run_validation(
             max_severity = v.severity
 
     # Something was found (the clean case returned above): escalate or correct
-    if max_severity == Severity.CRITICAL:
+    if max_severity == Severity.CRITICAL or any(v.needs_review for v in violations):
         action = CorrectionAction.ESCALATE
     else:
         action = CorrectionAction.CORRECT
@@ -325,11 +325,17 @@ async def get_correction(
 ) -> dict[str, Any]:
     """Get a corrected version of non-compliant agent output.
 
-    Takes the original text along with identified violations and factual errors,
-    and generates a policy-compliant, factually accurate alternative that
-    preserves the conversational tone and intent.
+    Checks the text like validate_action and generates a policy-compliant,
+    factually accurate alternative that preserves the conversational tone and
+    intent. ``violations`` and ``fact_errors`` are accepted from an earlier
+    validate_action call, but the tool's own check decides what is corrected: a
+    list made for another text or customer would change a reply that is fine.
 
-    Returns the corrected text with an explainability report.
+    Returns the corrected text with an explainability report. ``corrected_text`` is
+    null when the reply needs a person, and ``reason`` says why:
+    "translation-unavailable" (not English), "supervisor-required" (validate_action
+    escalates the original) or "correction-unresolved" (the correction, which is
+    checked again, still breaks a rule).
     """
     kg, classifier, _ = _get_resources(ctx)
 
@@ -348,19 +354,27 @@ async def get_correction(
     intent = DetectedIntent(intent_type=it, confidence=1.0)
     customer_ctx = CustomerContext(**(customer_context or {}))
 
-    typed_violations = [PolicyViolation(**v) for v in (violations or [])]
-    typed_fact_errors = [FactCheckResult(**f) for f in (fact_errors or [])]
+    # A malformed list is still the caller's error
+    for violation in violations or []:
+        PolicyViolation(**violation)
+    for fact_error in fact_errors or []:
+        FactCheckResult(**fact_error)
 
-    validation = ValidationResult(
-        is_compliant=False,
-        action=CorrectionAction.CORRECT,
-        violations=typed_violations,
-        fact_errors=typed_fact_errors,
-        severity=Severity.HIGH if typed_violations else Severity.MEDIUM,
-    )
-
-    # Generate correction
-    corrected_text = await _generate_correction(text, validation, intent, customer_ctx, kg)
+    # A reply that validate_action escalates is a person's to decide: no rewrite
+    language = detect_language(text)
+    found = await _run_validation(text, intent, customer_ctx, kg, language=language)
+    corrected_text, reason = text, None
+    if language != "en":
+        reason = "translation-unavailable"
+    elif found.action == CorrectionAction.ESCALATE:
+        reason = "supervisor-required"
+    elif not found.is_compliant:
+        rewrite = await _generate_correction(text, found, intent, customer_ctx, kg)
+        # Never hand back a rewrite that still breaks a rule: check it like the original
+        if (await _run_validation(rewrite, intent, customer_ctx, kg)).is_compliant:
+            corrected_text = rewrite
+        else:
+            reason = "correction-unresolved"
     # Relative to the redacted original: a PII-only change shows in pii_detected, not here
     was_modified = corrected_text != text
 
@@ -369,20 +383,23 @@ async def get_correction(
         original_text=text,
         corrected_text=corrected_text,
         intent=intent,
-        violations=typed_violations,
-        fact_errors=typed_fact_errors,
+        violations=found.violations,
+        fact_errors=found.fact_errors,
         confidence=get_settings().correction_confidence_score if was_modified else 1.0,
+        held_for=reason,
     )
 
     if ctx:
         if was_modified:
             await ctx.info(f"Correction applied (id: {explanation.correction_id})")
         else:
-            await ctx.info("No modification needed")
+            await ctx.info(f"Not corrected: {reason}" if reason else "No modification needed")
 
     return {
         "original_text": text,
-        "corrected_text": corrected_text,
+        "corrected_text": None if reason else corrected_text,
+        "is_compliant": reason is None,
+        "reason": reason,
         "was_modified": was_modified,
         "confidence": explanation.confidence,
         "explanation": explanation.model_dump(mode="json"),

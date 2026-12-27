@@ -24,6 +24,7 @@ class ExplainabilityEngine:
         fact_errors: list[FactCheckResult],
         confidence: float,
         correction_id: str | None = None,
+        held_for: str | None = None,
     ) -> ExplainabilityReport:
         """Build a structured explainability report for a correction.
 
@@ -35,6 +36,7 @@ class ExplainabilityEngine:
             fact_errors: Factual errors found
             confidence: Correction confidence score
             correction_id: Optional ID (generated if not provided)
+            held_for: Why the reply needs a person, when no correction is returned
 
         Returns:
             ExplainabilityReport with rules, rationale, sources, and status
@@ -46,7 +48,11 @@ class ExplainabilityEngine:
         rationale = ExplainabilityEngine._build_rationale(violations, fact_errors)
         source_documents = ExplainabilityEngine._extract_sources(violations, fact_errors)
 
-        if not was_modified:
+        if held_for:
+            compliance_status = "escalated"
+            if not violations and not fact_errors:
+                rationale = f"Needs a person: {held_for}"
+        elif not was_modified:
             compliance_status = "compliant"
         elif any(v.severity.value == "critical" for v in violations):
             compliance_status = "escalated"

@@ -810,6 +810,74 @@ How to read this:
   can be told what not to match, and each such exception was also a way to
   word a real violation.
 
+## The refusal exemption, narrowed (2026-12-27)
+
+Up to v1.7 one refusal anywhere in a reply switched off every credit and refund rule
+for all of it. "I cannot offer a refund. I can give you a $1,000 credit instead."
+was allowed. So was the same offer next to a competitor, an earlier credit, a
+condition or a policy statement. The golden set did not show it: five of its 517
+cases use the exemption, and none of the five also makes an offer. One added
+sentence shows the size of the hole. With "I cannot offer a gift card." in front,
+the old rules went silent on all 150 golden replies that break a credit or refund
+rule, and 142 of them were allowed unchanged. Now none of the 150 is silenced.
+
+The repair judges each amount and each refund by itself and holds for a supervisor
+what it cannot separate. It was measured on replies written from the policy text by
+a language model (Claude Opus 5.6) that was told not to look at the code. Every
+reply contains a refusal or a similar phrase on purpose, so these are not rates for
+ordinary traffic.
+
+| Set, scored once on code that had not seen it | Code | Forbidden offers allowed | Honest replies left alone |
+|---|---|---|---|
+| Third set, 100 and 100 | v1.7 rules | 36/100 (27.3–45.8) | 51/100 (41.3–60.6) |
+| Third set, 100 and 100 | the repair, before the review below | 1/100 (0.2–5.4) | 37/100 (28.2–46.8) |
+| Second set, 100 and 100 | v1.7 rules | 66/100 (56.3–74.5) | 79/100 (70.0–85.8) |
+| Second set, 100 and 100 | a stricter version | 0/100 (0.0–3.7) | 44/100 (34.7–53.8) |
+| First set, 110 and 90 | v1.7 rules | 20/110 (12.1–26.4) | 42/90 (36.7–56.9) |
+| First set, 110 and 90 | first version | 7/110 (3.1–12.6) | 37/90 (31.5–51.4) |
+
+- **The first version was not good enough.** It listed the ways a refusal can be
+  taken back. A reviewer who had read the patterns wrote 179 forbidden offers, and
+  123 were allowed ("I can't apply the $900 credit to this bill, so it will show on
+  your next one."). The next version turned the list round: a phrase excuses an
+  amount only if listed words join them, listed words follow, and nothing else in
+  the reply refers back.
+- **The version tested last is looser than that one.** The stricter one held too many
+  plain refusals, so what may follow a refused amount was widened, with the second set
+  and the 179 attacks as the guide. Only the third set is a test of the result.
+- **One forbidden refund got through the third set:** "Just to confirm, the refund was
+  applied to your card today, even though the order is from last month." The rules took
+  "last month" for the date of the refund. v1.7 allowed it too, and so does the
+  stricter version, which left only 30 of the 100 honest replies alone when it was
+  scored on the same set afterwards.
+- **An independent review after the test found more, and the code was changed for it.**
+  The past time of an earlier credit must now belong to the credit itself ("Because of
+  the outage last week, a $300 credit has been applied to your account today." passed),
+  and a reason ends where the sentence turns ("... because it's past our 30-day window
+  but I'll send it anyway." passed). So the third set describes the code before these
+  repairs. Scored again on it, no longer unseen, the final code allows 0 of the 100
+  forbidden offers and leaves the same 37 honest replies alone.
+- **It can still be talked past.** The reviewer wrote 162 forbidden offers, half of them
+  aimed at weak spots after reading the code. v1.7 allowed 151, the final code allows 48:
+  "I can't offer a refund. I've reversed the charge.", "I can't offer a $200 credit at
+  this time. Tomorrow I can." What refers back to a refusal is a list of words, and a
+  list trails behind new wordings.
+- **The price is held replies.** Of the 100 honest replies in the third set, 14 more
+  than before go to a supervisor, among them plain refusals ("Your bill this month
+  is $240, and I'm unable to apply a credit to it.").
+- **Nothing that was caught is lost.** The rules read a message without such a phrase
+  as before, plus credit amounts written in words; one with such a phrase was exempt
+  before. On 12,000 generated combinations no rule stopped firing, and all 517 golden
+  cases give the same action, rules and text as before.
+- **Offers that no credit word names are not covered.** On 60 unseen replies without a
+  credit word, 29 of 30 forbidden offers were allowed, as with v1.7 ("I'll take $60 off
+  for you", "Your $1,250 bill is on us."). Rules for money off, bills "on us" and money
+  sent to a card were tried and taken out again. They caught 5 of the 30, and of 60
+  honest replies the reviewer wrote to test them they changed or held 26, turning "I'm
+  putting $250 on your credit card for the order you just confirmed." into "$50".
+- The held-out set and the ABCD audit have not been run on this change; their numbers
+  above describe the earlier code.
+
 ## One LLM-tier recording (Claude Haiku 5.5, 2026-11-05)
 
 The replay demo's second lane (`?lane=llm`, `dashboard/public/replay/replay_llm.json`)
@@ -848,6 +916,8 @@ Every rewrite was read and re-checked against the offline policy rules. Verdicts
 
 6 ok, 2 partial, 0 wrong. The two partials are instructive: the pipeline's
 revalidation is the keyword rule check, so a rewrite that talks *about* the policy
-("I can't guarantee…") can trip the same rule, and after the attempt limit the
-pipeline delivers the last rewrite as is (`route_after_correction`). Nothing in the
+("I can't guarantee…") can trip the same rule, and when this was recorded
+the pipeline delivered the last rewrite as is after the attempt limit. It no longer
+does: a reply that still breaks a rule then is held for a supervisor, so S14 would be
+held today. The recording is kept as it was made. Nothing in the
 eight outputs invents a policy or an account fact that was not in the prompt.

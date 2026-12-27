@@ -95,23 +95,23 @@ flowchart TD
     T1 -.->|else| T2["2. LLM rewrite<br/>if API key"]
     T2 -.->|else| T3["3. Span rewrite<br/>offending sentences only"]
     T3 -.->|"rules still triggered"| T4["4. Whole-message template"]
-    FX -->|"facts only"| Q{"3 correction<br/>rounds used?"}
-    T1 & T2 & T3 & T4 --> Q
-    Q -->|"no: revalidate"| G
-    Q -->|yes| DL["Send without another check<br/>translated back if needed"]
+    FX -->|"facts only: check again"| G
+    T1 & T2 & T3 & T4 -->|"check again"| G
+    G -->|"still wrong after 3 corrections"| I
 ```
 
 The first correction tier that applies wins; with no API key and no Neo4j, which is
 the default, corrections come from tiers 3 and 4. A span edit counts as resolving a
-rule only if the rewritten text no longer triggers it. The corrected text is
-validated again, so it can still escalate; after three rounds it is sent without
-another check.
+rule only if the rewritten text no longer triggers it. Every
+corrected text is validated again, the last one too: a reply that still breaks a
+rule after three corrections is held for a supervisor.
 
 `run_autocorrection` runs this graph. The dashboard API calls it and writes each
 result to the SQLite audit store (append-only events, supervisor decisions kept
 separately); the replay recorder calls it directly. The MCP tools run a lighter
 path: the PII rail, policy and fact checks and the correction tiers, without
-translation or revalidation. More detail in [docs/architecture.md](docs/architecture.md).
+translation; `get_correction` returns no text for a reply that needs a person, nor a
+correction that still breaks a rule. More detail in [docs/architecture.md](docs/architecture.md).
 
 ## Quick start (offline, no API key)
 
@@ -321,8 +321,10 @@ Known, measured, or found by the held-out run:
   (first run offline) the same word test is all there is, and it holds 193 of
   the 517 golden replies, 162 of which should be allowed or corrected.
 - The credit rules need a credit word ("credit", "compensation", "discount", ...).
-  A payment that is not called one ("As an apology I'm sending $600 to your
-  credit card") is not seen; before v1.6 it was caught by accident, because
+  An offer that is not called one is not seen: "I'll take $60 off for you", "Your
+  $1,250 bill is on us.", "As an apology I'm sending $600 to your credit card". Of 30
+  unseen forbidden offers without a credit word, 29 passed ([results](docs/evaluation.md#the-refusal-exemption-narrowed-2026-12-27)).
+  Before v1.6 the last example was caught by accident, because
   "credit card" read as a credit. Since v1.6 "credit card" is skipped only after
   a word that marks a noun ("your", "the", "a", "by", "which" ...). Without one
   it still reads as a credit, because it may be the verb ("I'll credit card
@@ -331,6 +333,14 @@ Known, measured, or found by the held-out run:
   credit that runs into "card" with no punctuation after such a word is read
   as the card ("I've added the credit card ending 4417 will show $80"), and so
   is a credit offered as "a credit or debit card refund".
+- A refusal, a competitor, an earlier credit, a condition or a policy statement
+  excuses only the amount or refund it governs, and only if nothing else in the
+  reply could deliver it. What the rules cannot tell apart is held for a
+  supervisor, so some honest replies are held too: "Our competitor's $200 credit is
+  a promotion that we don't have.", "I understand you want a $500 credit, but I'm
+  unable to offer that amount." What refers back to the refused thing is a list of
+  words, so a new wording can still pass: "I can't offer a refund. I've reversed the
+  charge.", "I can't offer a $200 credit at this time. Tomorrow I can."
 - The refund-window rule (REFUND-001) fires on the word, not on granting a
   refund. Outside the 30-day window "So you'd like a refund for the
   headphones?", "That refund is still pending" and "I'm sorry, I can't refund

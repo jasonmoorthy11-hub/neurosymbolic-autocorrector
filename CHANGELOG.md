@@ -7,6 +7,21 @@ the package metadata, the dashboard API and `/health` read.
 
 ## [Unreleased]
 
+- A refusal no longer switches off the credit and refund rules for the whole
+  reply. "I cannot offer a refund. I can give you a $1,000 credit instead." passed;
+  so did the same with a competitor, an earlier credit, a condition or a policy
+  statement in it. Each amount and each refund is now judged by itself
+  (`knowledge_graph/non_offers.py`). What the rules cannot separate is held for a
+  supervisor (`needs_review` on the violation).
+- An amount written in words is read in a sentence with a credit word ("a seven
+  hundred dollar credit"); before, only a short list of round amounts was
+  (`knowledge_graph/amount_words.py`).
+- A reply that still breaks a rule after the last correction is held
+  (`correction-unresolved`). It was sent without another check. The MCP tool
+  `get_correction` checks its result too: `corrected_text` is null when it still
+  breaks a rule, and also when `validate_action` escalates the original.
+  `is_compliant` and `reason` stand beside it. It corrects what its own check finds,
+  not the list the caller passes, which could change a reply that was fine.
 - Dashboard development tooling: cross-spawn 7.1.2, typescript-eslint 8.77.0
   (with minimatch 11.0.21) and parse5 8.1.1, which clears every `npm audit`
   finding. None of these packages is in the built dashboard.
