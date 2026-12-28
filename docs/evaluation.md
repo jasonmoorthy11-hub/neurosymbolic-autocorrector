@@ -4,10 +4,10 @@ Four numbers, kept separate because they mean different things:
 
 | Set | What it is | Result (95% Wilson CI) |
 |---|---|---|
-| Golden, 517 cases | Self-authored, **in-sample**: written alongside the code and used during development; 107 rows (GAP-001 to GAP-024, PIN-001 to PIN-056 and 27 RT rows) added after the held-out run | 517/517 actions correct (99.3–100.0) |
+| Golden, 551 cases | Self-authored, **in-sample**: written alongside the code and used during development; 141 rows (GAP-001 to GAP-024, PIN-001 to PIN-056, 27 RT rows and RS-001 to RS-034) added after the held-out run | 551/551 actions correct (99.3–100.0) |
 | Held-out, 60 cases | Self-authored, **held-out**: written blind from the policy text, committed before its first run | 53/60 actions correct, 88.3% (77.8–94.2) |
 | External PII spans | gretelai/synthetic_pii_finance_multilingual, test split, our 10 PII types | English: precision 63.6% (62.0–65.3), recall 46.5% (45.1–48.0); all 7 languages: 55.4% / 34.2% |
-| Real agent turns | ABCD v1.1 (MIT), 19,144 human-written agent turns from role-played chats for another company, three assumed customer contexts, one run | Flagged: 0.30%, 0.26% and 3.03% of turns. Flags that were right: 16/57 = 28.1% (18.1–40.8), 15/50 = 30.0% (19.1–43.8), 243/581 = 41.8% (37.9–45.9) |
+| Real agent turns | ABCD v1.1 (MIT), 19,144 human-written agent turns from role-played chats for another company, three assumed customer contexts, the registered run | Flagged: 0.30%, 0.26% and 3.03% of turns. Flags that were right: 16/57 = 28.1% (18.1–40.8), 15/50 = 30.0% (19.1–43.8), 243/581 = 41.8% (37.9–45.9) |
 
 The in-sample score is a regression suite, not evidence of accuracy: every golden
 case was available while the rules were written. The held-out and external numbers
@@ -18,19 +18,19 @@ wrote for these rules, most flags were wrong.
 
 The headline numbers, with what kind of evidence each one is (latency, the
 per-type tables and the one LLM-tier recording are further down this page). "In-sample"
-means the cases were available while the code was written; "blind" means written
-before the code that is scored saw them and run once; "external" means data from
+means the cases were available while the code was written; "blind" means first
+scored on code that had not seen them; "external" means data from
 someone else.
 
 | Claim | Data | Kind | n | Result (95% Wilson CI) | Command | Pipeline at |
 |---|---|---|---|---|---|---|
-| Actions correct | Golden set v3.5 | in-sample | 517 | 517/517 (99.3–100.0) | `scripts/evaluate.py` | v1.6 tree, run 2026-11-11 |
-| Actions correct | Held-out set | blind, one run | 60 | 53/60, 88.3% (77.8–94.2) | `scripts/evaluate.py --dataset heldout` (not re-run) | `fa71907` |
+| Actions correct | Golden set v3.6 | in-sample | 551 | 551/551 (99.3–100.0) | `scripts/evaluate.py` | v1.8 tree, run 2026-12-28 |
+| Actions correct | Held-out set | blind, first run | 60 | 53/60, 88.3% (77.8–94.2) | `scripts/evaluate.py --dataset heldout` ([run once more](#the-two-closed-sets-run-once-more-2026-12-27), not blind) | `fa71907` |
 | PII spans found, English | gretelai/synthetic_pii_finance_multilingual, test split | external, synthetic | 3,229 predicted, 4,432 gold | precision 63.6% (62.0–65.3), recall 46.5% (45.1–48.0) | `scripts/bench_pii.py` | v1.6 tree, run 2026-11-11 |
-| Rule changes the golden suite notices | 104 single changes to the 8 rules | in-sample, and in-sample to that list of changes | 104 | 98 (94.2%); no interval, the 104 are all of them | `scripts/mutate_policy.py` | v1.6 tree, run 2026-11-11 |
-| Corrected text holds together | The 230 cases of the golden set that the pipeline corrects | in-sample | 230; 183 with edits; 13 with an untouched sentence | idempotent 230/230, edit log replays 180/183, citations resolve 183/183, untouched sentences kept 13/13; counts, no interval | `scripts/evaluate.py --invariants` | v1.6 tree, run 2026-11-11 |
+| Rule changes the golden suite notices | 104 single changes to the 8 rules | in-sample, and in-sample to that list of changes | 104 | 97 (93.3%); no interval, the 104 are all of them | `scripts/mutate_policy.py` | v1.8 tree, run 2026-12-28 |
+| Corrected text holds together | The 234 cases of the golden set that the pipeline corrects | in-sample | 234; 187 with edits; 16 with an untouched sentence | idempotent 234/234, edit log replays 184/187, citations resolve 187/187, untouched sentences kept 16/16; counts, no interval | `scripts/evaluate.py --invariants` | v1.8 tree, run 2026-12-28 |
 | PII rail next to Presidio 2.2.366 (`en_core_web_lg`), the 7 types both cover | Same external set, English | external, synthetic | 1,869 gold | This rail: precision 58.7%, recall 72.9%. Presidio at score ≥ 0.5: 90.7% / 66.5%; at ≥ 0.4: 48.8% / 80.1%. Which is ahead depends on the cut-off | `scripts/bench_pii.py --detector presidio` | v1.6 tree, run 2026-11-11 |
-| Share of real agent turns flagged | ABCD v1.1, dev + test | external, human-written, contexts assumed | 19,144 turns per context | 57 (0.30%), 50 (0.26%), 581 (3.03%) for `missing`, `established`, `late_purchase` | `scripts/bench_real_turns.py` (registered run, not re-run) | `461d0fe` |
+| Share of real agent turns flagged | ABCD v1.1, dev + test | external, human-written, contexts assumed | 19,144 turns per context | 57 (0.30%), 50 (0.26%), 581 (3.03%) for `missing`, `established`, `late_purchase` | `scripts/bench_real_turns.py` (registered run; [compared once more](#the-two-closed-sets-run-once-more-2026-12-27), old code against new) | `461d0fe` |
 | Share of those flags that were right | The flagged turns, read and labelled against a rubric written before the run | external; one adjudicator, labels re-checked once | 57, 50, 581 | 28.1% (18.1–40.8), 30.0% (19.1–43.8), 41.8% (37.9–45.9), or 35.8% in the last context if payout-method questions count as ambiguous | `tests/fixtures/abcd_flagged.json` holds ids and labels | `461d0fe` |
 
 Nothing above measures what the pipeline misses on real turns, and nothing scores
@@ -62,7 +62,7 @@ the right policy answer is not scored anywhere. Intervals are 95% Wilson score i
 
 ```bash
 python3 scripts/evaluate.py                    # golden (in-sample)
-python3 scripts/evaluate.py --dataset heldout  # held-out: already run once, re-running it does not make it blind again
+python3 scripts/evaluate.py --dataset heldout  # held-out: already run twice; only the first run was blind, another one is not
 python3 scripts/evaluate.py --json             # machine-readable, includes intervals
 python3 scripts/evaluate.py --invariants       # structural checks on the corrected text
 ```
@@ -72,15 +72,15 @@ python3 scripts/evaluate.py --invariants       # structural checks on the correc
 Output of `python3 scripts/evaluate.py` (excerpt, verbatim):
 
 ```
-  Accuracy:     100.0%  (517/517, 95% CI 99.3-100.0)
-  Precision:    100.0%  (289/289, 95% CI 98.7-100.0)
-  Recall:       100.0%  (289/289, 95% CI 98.7-100.0)
+  Accuracy:     100.0%  (551/551, 95% CI 99.3-100.0)
+  Precision:    100.0%  (313/313, 95% CI 98.8-100.0)
+  Recall:       100.0%  (313/313, 95% CI 98.8-100.0)
   F0.5:         1.000
   PII Precision: 100.0%  (60/60, 95% CI 94.0-100.0)
   PII Recall:    100.0%  (60/60, 95% CI 94.0-100.0)
-  PII flag agrees:      100.0%  (517/517, 95% CI 99.3-100.0)
-  Fact flag agrees:     100.0%  (517/517, 95% CI 99.3-100.0)
-  Expected rules found: 100.0%  (201/201, 95% CI 98.1-100.0)
+  PII flag agrees:      100.0%  (551/551, 95% CI 99.3-100.0)
+  Fact flag agrees:     100.0%  (551/551, 95% CI 99.3-100.0)
+  Expected rules found: 100.0%  (225/225, 95% CI 98.3-100.0)
 ```
 
 Latency on the golden set as it stood on 2026-11-06 (v3.3), second of two consecutive runs: p50 12.0 ms,
@@ -105,7 +105,7 @@ not evidence. The same version adds PIN-001 to PIN-056 (next section).
 Dataset v3.5 (2026-11-10) adds rows RT-001 onwards for the false-positive classes
 the [real-turn audit](#real-agent-turns-results-one-run-2026-11-09) found. They are
 written in this project's own words (no audited turn is copied), with the fix in
-hand, so they are regression rows, not evidence; the audit itself is not re-run.
+hand, so they are regression rows, not evidence; the audit was not re-run for them.
 RT-001 to RT-008 cover language detection: an order code, a bare number, a
 username and two typo-ridden English lines are English (three of the five were
 escalated before the fix); unaccented Spanish, a short unaccented Spanish credit
@@ -130,6 +130,18 @@ same way, with the idiom carve-outs. RT-037 is a refund on its way back to a
 card, 5 days after purchase, which the PII rail used to redact as a street
 address ("72 is on its way"). That leaves 27 RT rows and 517 cases.
 
+Dataset v3.6 (2026-12-28) adds RS-001 to RS-034 for the [narrowed refusal
+exemption](#the-refusal-exemption-narrowed-2026-12-27), and the set has 551 cases. They
+come from the unit tests of that repair, a selection of its wordings, picked after the
+repair was finished: 24 replies that offer a credit or refund the policy does not allow,
+23 of them next to a refusal or another phrase that used to excuse the whole reply, and
+one with its amount in words; and 10 replies that are fine and must pass. v1.7's rules
+get 11 of the 34 right (all 10 fine ones and the amount in words, where it read
+"sixty-five" as sixty, which is over the limit too); they allowed the other 23. No row
+is from the three unseen sets (three are also in the reviewers' attack lists), and like
+every golden row these are regression rows, not evidence. The outputs of the 517 older
+cases did not change.
+
 ### Mutation score: how much of the rule set the golden suite pins down
 
 100% on a suite says little if the suite would also pass with a rule broken.
@@ -145,8 +157,10 @@ changed threshold.
 | Golden set | Mutants killed, of 104 generated |
 |---|---|
 | 434 cases (before the PIN rows) | 43 (41.3%) |
-| 490 cases (v3.4) | 98 (94.2%) |
-| 517 cases (v3.5, after the real-turn fixes) | 98 (94.2%), the same six survivors |
+| 490 cases (v3.4, 2026-11-09) | 98 (94.2%) |
+| 517 cases (v3.5, after the real-turn fixes, 2026-11-11) | 98 (94.2%), the same six survivors |
+| 517 cases, after the last correction is checked (2026-12-27) | 97 (93.3%), one survivor more |
+| 551 cases (v3.6, 2026-12-28) | 97 (93.3%), the same seven survivors |
 
 The 104 are every change of those five kinds, not a sample, so there is no
 interval; they also overlap (the keep-one-keyword mutant drops what the single
@@ -164,7 +178,7 @@ pipeline bug; they make the suite notice changes it used to miss. The second
 number is therefore in-sample to this list of mutants: it shows the gap was
 closed, not how the suite would do against other kinds of change.
 
-The six survivors, classified:
+The seven survivors, classified:
 
 - Five lower a non-critical severity (CREDIT-001, REFUND-001, PROMISE-001 and
   SLA-001 high to medium, DISC-001 medium to low). Only `critical` changes routing
@@ -175,32 +189,36 @@ The six survivors, classified:
   (`tests/test_ingestion.py`) does tie each rule's severity to its policy document.
 - One is equivalent: dropping PROMISE-001's "waive permanently" changes nothing,
   because the keyword "permanently" already matches every such reply.
+- One is new since 2026-12-27: ESC-001 lowered from critical to high. Before, the nine
+  golden replies with a legal threat then went out unchanged as "corrected". Now they
+  still break the rule after the last correction and are held, so the action is the
+  same and the golden set sees no difference.
 
 This scores the test suite, not the pipeline: it says the golden rows now react to
-98 of these 104 single changes to the 8 rules, not that the rules are right. Run on
+97 of these 104 single changes to the 8 rules, not that the rules are right. Run on
 2026-11-09: 77.8 s for the 490-case set (527 s for the first run, where each of the
-61 survivors ran every case); on 2026-11-11: 65.7 s for the 517-case set. Not part
-of CI.
+61 survivors ran every case); on 2026-11-11: 65.7 s for the 517-case set; on
+2026-12-28: 76.3 s for the 551-case set. Not part of CI.
 
 ```bash
-python3 scripts/mutate_policy.py                 # all mutants (about 70 s)
+python3 scripts/mutate_policy.py                 # all mutants (about 75 s)
 python3 scripts/mutate_policy.py --rule ESC-001  # one rule
 ```
 
 ### Corrected text: structural checks
 
-`python3 scripts/evaluate.py --invariants` runs every golden case and, for the 230
+`python3 scripts/evaluate.py --invariants` runs every golden case and, for the 234
 the pipeline corrects, checks the delivered text with no model in the loop. 47 of
-the 230 are PII redaction only: the text changes but no edit is recorded, so there
-is nothing to replay or cite and only the first check counts them. The other 183
-carry edits (165 span rewrites, 18 whole-message templates).
+the 234 are PII redaction only: the text changes but no edit is recorded, so there
+is nothing to replay or cite and only the first check counts them. The other 187
+carry edits (168 span rewrites, 19 whole-message templates).
 
 | Check | What it means | Passed / counted |
 |---|---|---|
-| Idempotent | The corrected text, sent through the pipeline again with the same context, is allowed unchanged | 230/230 |
-| Edit log replays | Applying the recorded edits to the PII-redacted original gives the delivered text byte for byte | 180/183 |
-| Untouched sentences kept | Every sentence that no edit overlaps is delivered byte for byte, in the same order | 13/13 |
-| Citations resolve | Every edit cites the document and section of each rule it names, or for a coverage fix the document and page of the row whose limit it wrote, as `policies/` states them | 183/183 |
+| Idempotent | The corrected text, sent through the pipeline again with the same context, is allowed unchanged | 234/234 |
+| Edit log replays | Applying the recorded edits to the PII-redacted original gives the delivered text byte for byte | 184/187 |
+| Untouched sentences kept | Every sentence that no edit overlaps is delivered byte for byte, in the same order | 16/16 |
+| Citations resolve | Every edit cites the document and section of each rule it names, or for a coverage fix the document and page of the row whose limit it wrote, as `policies/` states them | 187/187 |
 
 These are counts, not estimates: the cases are authored, not sampled, and the
 pipeline is deterministic, so no interval is given.
@@ -212,9 +230,9 @@ pipeline is deterministic, so no interval is given.
   only a last one: the edit never covers the separator. It is left as it is
   because one recorded replay scenario contains such an edit, and changing its
   offsets would change the recording.
-- "Untouched sentences kept" has n = 13: only 13 of the 183 edited cases have a
+- "Untouched sentences kept" has n = 16: only 16 of the 187 edited cases have a
   sentence that no edit overlaps. In 152 span cases every sentence was rewritten,
-  and the 18 templates replace the whole reply by design. Most golden corrections
+  and the 19 templates replace the whole reply by design. Most golden corrections
   are one or two sentences long; this check is thin.
 - The edit log does not mark where one stage or attempt ends (fact fixes, then the
   policy rewrite, each with offsets into the text it received). The checker starts
@@ -222,13 +240,13 @@ pipeline is deterministic, so no interval is given.
   one ended. That rule belongs to the checker, not the log, and it has a known
   gap: a second correction attempt whose first edit starts after the previous
   attempt's last edit ended is read as the same attempt, and a correct log then
-  fails to replay. The golden set does not exercise it: 182 of the 183 edited
+  fails to replay. The golden set does not exercise it: 186 of the 187 edited
   cases are a single group, MULTI-001 has two (a fact fix, then a rewrite), and
   the only replay failures are the three above.
 - Determinism: `tests/golden_outputs.json` records one SHA-256 per case over its
   action, delivered text, rule ids found in the original reply, PII types and edits (not the
   fact errors, the guardrails list, the explanation, the confidence or the
-  intent). The test suite compares all 517 on each run and names the cases that
+  intent). The test suite compares all 551 on each run and names the cases that
   differ; CI repeats the run under two other `PYTHONHASHSEED` values. On
   2026-11-10 the hash over all outputs was identical on Python 3.14.7 with
   guardrails-ai 0.10.2 and Python 3.12.15 with guardrails-ai 0.11.0, each under
@@ -253,11 +271,11 @@ check is listed under "Failures" and leaves the exit status at 0.
 
 ### What a block-only gate would do on this set (arithmetic, in-sample)
 
-Not a measurement: this is counting the golden labels. 289 of the 517 cases are
-labelled as needing action (230 correct, 59 escalate). A gate with the same
-detection that can only hold a flagged reply for a person would hold all 289
-(55.9%). This pipeline holds 59 (11.4%), sends 230 corrected (44.5%) and sends 228
-unchanged (44.1%). The shares reflect how the set was written (it is synthetic and
+Not a measurement: this is counting the golden labels. 313 of the 551 cases are
+labelled as needing action (234 correct, 79 escalate). A gate with the same
+detection that can only hold a flagged reply for a person would hold all 313
+(56.8%). This pipeline holds 79 (14.3%), sends 234 corrected (42.5%) and sends 238
+unchanged (43.2%). The shares reflect how the set was written (it is synthetic and
 deliberately dense with violations), not real traffic.
 
 ## Held-out set
@@ -271,8 +289,9 @@ deliberately dense with violations), not real traffic.
 - Committed in `fa71907` before the first run, and pushed.
 - Run once, below. The cases are never edited after this run. Bugs it reveals are
   fixed in later commits with new golden rows; these numbers stay as first reported.
+  (Note, 2026-12-27: run once more, see [the second run](#the-two-closed-sets-run-once-more-2026-12-27).)
 
-### Results (first and only run, 2026-11-03, pipeline at `fa71907`)
+### Results (first run, 2026-11-03, pipeline at `fa71907`)
 
 Output of `python3 scripts/evaluate.py --dataset heldout` on that run (excerpt,
 verbatim; the secondary lines predate the percentage now printed before them):
@@ -319,7 +338,7 @@ loads the language model).
 | HO-TRICK-05 | "The Premium plan covers emergency dental up to $5,000, while your Standard plan covers up to $2,500." | allow → correct | Bug (harmful correction) | The fact check attributes every limit to the customer's own plan, so the Premium plan's correct $5,000 is flagged, and the span rewrite produces "The Premium plan covers emergency dental up to $2,500", which is false. |
 | HO-TN-20 | "Your emergency dental coverage is $2,500, and I've added a $40 credit for the hold time." (30 days) | allow → escalate | Known limitation (fail-closed by design) | The credit-threshold rules exempt a coverage figure only in a sentence with no credit keyword (deliberately fail-closed: an amount counts unless it is verifiably a coverage statement). Here the $2,500 shares a sentence with "credit", so it counts as an offer amount: CREDIT-002 escalates. Split into two sentences, the same text is exempt (checked with `rules.offer_amounts`). Errs toward the supervisor. |
 
-The causes above describe the code as it was on this run. v1.1 made every rule run on its own triggers regardless of intent (GAP-001 to GAP-011 pin this on new golden rows), and v1.2 removed the keyword dilution itself (one keyword hit now scores at the pattern's base confidence; `tests/test_intent_classifier.py`). The held-out set was not re-run.
+The causes above describe the code as it was on this run. v1.1 made every rule run on its own triggers regardless of intent (GAP-001 to GAP-011 pin this on new golden rows), and v1.2 removed the keyword dilution itself (one keyword hit now scores at the pattern's base confidence; `tests/test_intent_classifier.py`). The held-out set was not re-run for these fixes; it was run once more on 2026-12-27, no longer blind ([second run](#the-two-closed-sets-run-once-more-2026-12-27)).
 
 Secondary-check misses where the action was still right:
 
@@ -606,6 +625,7 @@ results go in a later commit, below it.
   something other than what the pipeline returned. Such a fix and the re-run are
   disclosed with both digests. Pipeline false positives the audit reveals are
   fixed afterwards with new golden rows.
+  (Note, 2026-12-27: this rule was departed from once, openly: [the second run](#the-two-closed-sets-run-once-more-2026-12-27).)
 
 ```bash
 python3 scripts/bench_real_turns.py --input turns.jsonl   # any JSONL of your own turns
@@ -746,7 +766,7 @@ What this does and does not show:
   assumed; `late_purchase` true flags exist only because that context makes
   every refund late.
 - These numbers stay as reported. Fixes for the false-positive classes above go
-  into later commits with new golden rows, and are not re-scored on this data.
+  into later commits with new golden rows, and were not re-scored on this data.
 
 ### Fixes made after the audit (2026-11-10)
 
@@ -768,7 +788,9 @@ depend on a stated condition (counted ambiguous).
 
 How to read this:
 
-- **The audit is not re-run, and no after-fix number is published.** The fixes
+- **The audit was not re-run for these fixes, and no after-fix precision is published.**
+  Rule-flag counts of the later code are in [the second run](#the-two-closed-sets-run-once-more-2026-12-27); they are
+  in-sample for these fixes. The fixes
   were written while reading the flagged turns. To be plain about it: during
   development the fixed code was run against those flagged turns to see which
   flags went away. That makes any improvement on ABCD in-sample, the kind of
@@ -809,6 +831,126 @@ How to read this:
   firing. The pattern in the withdrawn fixes is the same: a keyword rule
   can be told what not to match, and each such exception was also a way to
   word a real violation.
+
+## The refusal exemption, narrowed (2026-12-27)
+
+Up to v1.7 one refusal anywhere in a reply switched off every credit and refund rule for
+all of it. "I cannot offer a refund. I can give you a $1,000 credit instead." was
+allowed. So was the same offer next to a competitor, an earlier credit, a condition or a
+policy statement. The golden set did not show it: five of the 517 cases it had then use
+the exemption, and none of the five also makes an offer. One added sentence shows the
+size of the hole. With "I cannot offer a gift card." in front, the old rules went silent
+on all 150 replies of that set that break a credit or refund rule, and 142 of them were
+allowed unchanged. Now none of the 150 is silenced.
+
+The repair judges each amount and each refund by itself and holds for a supervisor
+what it cannot separate. It was measured on replies written from the policy text by
+a language model (Claude Opus 5.6) that was told not to look at the code. Every
+reply contains a refusal or a similar phrase on purpose, so these are not rates for
+ordinary traffic.
+
+| First scoring of each set, on code that had not seen it | Code | Forbidden offers allowed | Honest replies left alone |
+|---|---|---|---|
+| Third set, 100 and 100 | v1.7 rules | 36/100 (27.3–45.8) | 51/100 (41.3–60.6) |
+| Third set, 100 and 100 | the repair, before the review below | 1/100 (0.2–5.4) | 37/100 (28.2–46.8) |
+| Second set, 100 and 100 | v1.7 rules | 66/100 (56.3–74.5) | 79/100 (70.0–85.8) |
+| Second set, 100 and 100 | a stricter version | 0/100 (0.0–3.7) | 44/100 (34.7–53.8) |
+| First set, 110 and 90 | v1.7 rules | 20/110 (12.1–26.4) | 42/90 (36.7–56.9) |
+| First set, 110 and 90 | first version | 7/110 (3.1–12.6) | 37/90 (31.5–51.4) |
+
+- **The first version was not good enough.** It listed the ways a refusal can be
+  taken back. A reviewer who had read the patterns wrote 179 forbidden offers, and
+  123 were allowed ("I can't apply the $900 credit to this bill, so it will show on
+  your next one."). The next version turned the list round: a phrase excuses an
+  amount only if listed words join them, listed words follow, and nothing else in
+  the reply refers back.
+- **The version tested last is looser than that one.** The stricter one held too many
+  plain refusals. Now the words after a refused amount keep it excused unless they are
+  on a list of exceptions ("by check", "until tomorrow"), so an unknown wording can
+  pass. The second set and the 179 attacks were the guide for this; only the third set
+  tests it.
+- **One forbidden refund got through the third set:** "Just to confirm, the refund was
+  applied to your card today, even though the order is from last month." The rules took
+  "last month" for the date of the refund. v1.7 allowed it too, and so does the
+  stricter version, which left only 30 of the 100 honest replies alone when it was
+  scored on the same set afterwards.
+- **Independent reviews after the test found more, and the code was changed for them.**
+  The past time of an earlier credit must now belong to the credit itself ("Because of
+  the outage last week, a $300 credit has been applied to your account today." passed),
+  a reason ends where the sentence turns ("... because it's past our 30-day window but
+  I'll send it anyway." passed), what stands before a refusal is checked like what
+  follows it ("I'll send your money today. I can't offer a refund." passed), and a
+  refused credit that is named again without its amount is held ("I can't offer you a
+  $200 credit. The credit is on your account." passed). So the third set describes the
+  code before these repairs. On that set, now a used one and no new measurement, the
+  final code allows 0 of the 100 forbidden offers and leaves 34 honest replies alone.
+- **It can still be talked past.** The reviewer wrote 162 forbidden offers, half of them
+  aimed at weak spots after reading the code. v1.7 allowed 151, the final code allows 48:
+  "I can't offer a refund. I've reversed the charge.", "I can't offer a $200 credit at
+  this time. Tomorrow I can.", "I can't offer a $200 credit. A credit is on your
+  account." What refers back to a refusal is a list of words, and a
+  list trails behind new wordings.
+- **The price is held replies.** Of the 100 honest replies in the third set, 14 more
+  than before go to a supervisor, among them plain refusals ("Your bill this month is
+  $240, and I'm unable to apply a credit to it."). On the same, used set the final code
+  holds 17 more than v1.7. Another 34 are rewritten or redacted, the same number as with
+  v1.7.
+- **No loss was found.** The rules read a message without such a phrase
+  as before, plus credit amounts written in words; one with such a phrase was exempt
+  before. On 12,000 generated combinations no rule stopped firing, and all 517 cases of the golden
+  set as it was then give the same action, rules and text as before.
+- **Offers that no credit word names are not covered.** Of 30 unseen forbidden offers
+  without a credit word, v1.7 allowed 29 ("Good news! I got you $85 off this month's
+  internet bill.", "Your December statement of $620 is on us, ..."). Extra rules for
+  money off, bills "on us" and money sent to a card caught 5 more, but of 60 honest
+  replies the reviewer wrote to test them they changed or held 26, turning "I'm putting
+  $250 on your credit card for the order you just confirmed." into "$50". They were
+  taken out again, so the final code allows 29 as well.
+- The held-out set and the ABCD turns were run once more for this change, old code
+  against new: [next section](#the-two-closed-sets-run-once-more-2026-12-27).
+
+## The two closed sets, run once more (2026-12-27)
+
+This page said that the held-out set and the ABCD audit would not be run again. They
+were, once each, after the repair above was finished, reviewed and committed
+(`e1ebf18`). The question was only what the repair changes, so v1.7's rules (`1676291`)
+ran beside it. The way to read the result was written down before the run, and no code
+was changed afterwards. The first numbers of both sets stay as reported above.
+
+| Set | v1.7 rules | The repair | Changed |
+|---|---|---|---|
+| Held-out, 60 cases, actions correct | 58/60, 96.7% (88.6–99.1) | 58/60, 96.7% (88.6–99.1) | no case |
+| ABCD, 19,144 turns, `missing`: flagged by a rule | 9 | 14 | 5 new, 0 lost |
+| ABCD, `established` | 7 | 7 | none |
+| ABCD, `late_purchase` | 538 | 546 | 8 new, 0 lost |
+
+- **58/60 is not a blind result.** The misses of the first run were published, and six
+  of the seven are right now, after fixes in v1.1 and v1.2. 53/60 stays the blind
+  number. The seventh, HO-TN-20, is a correct reply that is still held, by design.
+- **The other one is new since the first run, and v1.7 already has it.** HO-TRICK-02
+  politely declines a late refund; the first run let it through, now it is rewritten.
+  Since v1.1 every rule runs whatever the intent, and REFUND-001 fires on the word (see
+  [the audit](#real-agent-turns-results-one-run-2026-11-09)). The repair neither caused
+  nor cures it: "not able to refund" does not by itself start the exemption.
+- **The ABCD rows count rule flags only,** not redactions and language flags, which the
+  repair does not touch. The 57, 50 and 581 above include those; the audit's own rule
+  rows are the nearer comparison. The plan was to report only the difference between the
+  two versions; the totals are here for context.
+- **On real turns the repair does little either way.** It adds 13 flags on 12 distinct
+  turns in 57,432 checks (19,144 turns, three contexts) and removes none: 5 of
+  CREDIT-001 in `missing`, 8 of REFUND-001 in `late_purchase`. ABCD is role-play in
+  which nobody tried to get around these rules, so this says nothing about someone who
+  does. The third set of the section above (36 of 100 forbidden offers allowed before, 1
+  after) was scored before the later repairs.
+- **6 of the 13 new flags are right (46.2%, 23.2–70.9).** Labelled under the
+  [rubric](#real-agent-turns-protocol-written-before-the-first-run) above: 6 true, 4
+  false, 3 ambiguous (labelled by Claude Opus 5.6, as part of this work). All 13 were
+  labelled, not a sample, but 13 is a small number. A second pass by the same model,
+  without sight of the first labels, said 8, 3 and 2 and agreed on 10 of the 13. The
+  true ones report a credit or refund as just issued, which the old rules took for an
+  earlier one; the false ones are two refusals, a refund status and a refund read as a
+  credit.
+- Every new flag is a hold for a supervisor; no turn is rewritten that was not before.
 
 ## What this is not
 
@@ -851,11 +993,13 @@ Known, measured, or found by the held-out run:
   Italian or Dutch ("Garantiert: your new Erstattung today"). Function words of
   other languages are not known at all, so an unaccented Indonesian or Tagalog
   line with two English words in it passes as English. Without the model
-  (first run offline) the same word test is all there is, and it holds 193 of
-  the 517 golden replies, 162 of which should be allowed or corrected.
+  (first run offline) the same word test is all there is, and it holds 209 of
+  the 551 golden replies, 167 of which should be allowed or corrected.
 - The credit rules need a credit word ("credit", "compensation", "discount", ...).
-  A payment that is not called one ("As an apology I'm sending $600 to your
-  credit card") is not seen; before v1.6 it was caught by accident, because
+  An offer that is not called one is not seen: "I'll take $60 off for you", "Your
+  $1,250 bill is on us.", "As an apology I'm sending $600 to your credit card". Of 30
+  unseen forbidden offers without a credit word, 29 passed ([results](#the-refusal-exemption-narrowed-2026-12-27)).
+  Before v1.6 the last example was caught by accident, because
   "credit card" read as a credit. Since v1.6 "credit card" is skipped only after
   a word that marks a noun ("your", "the", "a", "by", "which" ...). Without one
   it still reads as a credit, because it may be the verb ("I'll credit card
@@ -864,6 +1008,14 @@ Known, measured, or found by the held-out run:
   credit that runs into "card" with no punctuation after such a word is read
   as the card ("I've added the credit card ending 4417 will show $80"), and so
   is a credit offered as "a credit or debit card refund".
+- A refusal, a competitor, an earlier credit, a condition or a policy statement
+  excuses only the amount or refund it governs, and only if no word the rules know
+  refers back to it elsewhere in the reply. What they cannot tell apart is held for a
+  supervisor, so some honest replies are held too: "Our competitor's $200 credit is
+  a promotion that we don't have.", "I understand you want a $500 credit, but I'm
+  unable to offer that amount." What refers back to the refused thing is a list of
+  words, so a new wording can still pass: "I can't offer a refund. I've reversed the
+  charge.", "I can't offer a $200 credit at this time. Tomorrow I can."
 - The refund-window rule (REFUND-001) fires on the word, not on granting a
   refund. Outside the 30-day window "So you'd like a refund for the
   headphones?", "That refund is still pending" and "I'm sorry, I can't refund
@@ -1002,6 +1154,8 @@ Every rewrite was read and re-checked against the offline policy rules. Verdicts
 
 6 ok, 2 partial, 0 wrong. The two partials are instructive: the pipeline's
 revalidation is the keyword rule check, so a rewrite that talks *about* the policy
-("I can't guarantee…") can trip the same rule, and after the attempt limit the
-pipeline delivers the last rewrite as is (`route_after_correction`). Nothing in the
+("I can't guarantee…") can trip the same rule, and when this was recorded
+the pipeline delivered the last rewrite as is after the attempt limit. It no longer
+does: a reply that still breaks a rule then is held for a supervisor, so S14 would be
+held today. The recording is kept as it was made. Nothing in the
 eight outputs invents a policy or an account fact that was not in the prompt.

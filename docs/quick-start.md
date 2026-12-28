@@ -29,8 +29,8 @@ system temp directory). Without a network that download fails and is tried
 again on each such reply. A reply is then read as English only if it is plain
 ASCII, carries two or more of 45 common English words, and those words
 are at least a fifth of it; any other reply is marked `und` (undetermined) and
-escalated. That is strict on purpose: while the model is missing, 193 of the
-517 golden replies (37%) are held, ordinary English among them ("Your previous
+escalated. That is strict on purpose: while the model is missing, 209 of the
+551 golden replies (38%) are held, ordinary English among them ("Your previous
 refund has already been completed."), and no foreign reply is checked against the English
 rules beyond the cases listed under [Limitations](evaluation.md#limitations).
 

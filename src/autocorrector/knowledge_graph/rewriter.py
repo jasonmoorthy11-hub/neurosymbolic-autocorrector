@@ -24,7 +24,8 @@ from autocorrector.knowledge_graph.claims import (
     fact_replacements,
     sentence_spans,
 )
-from autocorrector.knowledge_graph.keywords import mentions_keyword
+from autocorrector.knowledge_graph.keywords import keyword_pattern, mentions_keyword
+from autocorrector.knowledge_graph.non_offers import Verdict, has_non_offer, judge
 from autocorrector.models import CorrectionEdit, FactCheckResult
 
 CREDIT_RULE_ID = "CREDIT-001"
@@ -88,10 +89,13 @@ def rewrite(
     spans = sentence_spans(text)
     fixes: dict[int, list[_Fix]] = {}
     unresolved: list[str] = []
+    limits = [float(r["amount_threshold"]) for r in rules.values() if "amount_threshold" in r]
 
     for violation in sorted(violations, key=_priority):
         rule_id = violation.get("rule_id", "")
-        plan = _plan(rule_id, rules.get(rule_id, {}), violation, text, spans, coverage or {})
+        plan = _plan(
+            rule_id, rules.get(rule_id, {}), violation, text, spans, coverage or {}, limits
+        )
         if plan is None:
             unresolved.append(rule_id)
             continue
@@ -171,14 +175,18 @@ def _plan(
     text: str,
     spans: list[tuple[int, int]],
     coverage: Mapping[str, Sequence[str]],
+    limits: Sequence[float],
 ) -> dict[int, _Fix] | None:
     """Map sentence index -> this rule's fix, or None if no span fits."""
     keywords = [kw.lower() for kw in rule.get("keywords", [])]
     if rule_id == CREDIT_RULE_ID:
-        return _plan_credit(rule, violation, text, spans, keywords, coverage)
+        return _plan_credit(rule, violation, text, spans, keywords, coverage, limits)
 
     targets = [
-        i for i, (start, end) in enumerate(spans) if mentions_keyword(text[start:end], keywords)
+        i
+        for i, (start, end) in enumerate(spans)
+        if mentions_keyword(text[start:end], keywords)
+        and not (rule_id.startswith("REFUND") and _only_refused(text, start, end, keywords))
     ]
     if not targets:
         return None
@@ -191,6 +199,15 @@ def _plan(
     return None
 
 
+def _only_refused(text: str, start: int, end: int, keywords: Sequence[str]) -> bool:
+    """True when every keyword in ``text[start:end]`` is one the reply refuses."""
+    return has_non_offer(text) and all(
+        judge(text, m.start(), m.end()) is Verdict.EXCUSED
+        for keyword in keywords
+        for m in keyword_pattern(keyword).finditer(text, start, end)
+    )
+
+
 def _plan_credit(
     rule: Mapping[str, Any],
     violation: Mapping[str, Any],
@@ -198,17 +215,27 @@ def _plan_credit(
     spans: list[tuple[int, int]],
     keywords: list[str],
     coverage: Mapping[str, Sequence[str]],
+    limits: Sequence[float],
 ) -> dict[int, _Fix] | None:
     """Cap each over-threshold amount offered next to a credit keyword.
 
     Amounts are assigned jointly with the coverage categories, so "a $100
-    credit and your emergency dental coverage is $5,000" caps only the $100.
+    credit and your emergency dental coverage is $5,000" caps only the $100. An
+    amount the reply refuses ("I can't give you a $200 credit.") stays as written.
     """
     threshold = float(rule.get("amount_threshold", 50))
     cap = f"${threshold:,.0f}"
     standalone = f"I can offer you a {cap} credit." + CREDIT_FOLLOW_UP
     offered = assign_amounts(text, {**coverage, _OFFER_KEY: keywords})[_OFFER_KEY]
-    over = [m for m in offered if float(m.group(1).replace(",", "")) > threshold]
+    mixed = has_non_offer(text)
+    over = [
+        m
+        for m in offered
+        if (value := float(m.group(1).replace(",", ""))) > threshold
+        and not (
+            mixed and judge(text, m.start(), m.end(), value=value, limits=limits) is Verdict.EXCUSED
+        )
+    ]
     if not over:
         return None
 

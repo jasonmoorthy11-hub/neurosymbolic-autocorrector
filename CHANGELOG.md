@@ -5,11 +5,32 @@ under a release is that tag's own message.
 The version number lives in `src/autocorrector/__init__.py` (`__version__`), which
 the package metadata, the dashboard API and `/health` read.
 
-## [Unreleased]
+## [1.8] - 2026-12-28
 
+- A refusal no longer switches off the credit and refund rules for the whole
+  reply. "I cannot offer a refund. I can give you a $1,000 credit instead." passed;
+  so did the same with a competitor, an earlier credit, a condition or a policy
+  statement in it. Each amount and each refund is now judged by itself
+  (`knowledge_graph/non_offers.py`). What the rules cannot separate is held for a
+  supervisor (`needs_review` on the violation).
+- An amount written in words is read in a sentence with a credit word ("a seven
+  hundred dollar credit"); before, only a short list of round amounts was
+  (`knowledge_graph/amount_words.py`).
+- A reply that still breaks a rule after the last correction is held
+  (`correction-unresolved`). It was sent without another check. The MCP tool
+  `get_correction` checks its result too: `corrected_text` is null when it still
+  breaks a rule, and also when `validate_action` escalates the original.
+  `reason` says why, and `is_compliant` is true when the returned text is compliant. It corrects what its own check finds,
+  not the list the caller passes, which could change a reply that was fine.
+- The held-out set and the ABCD turns were run once more, old rules against new: no
+  held-out case changed; on ABCD 13 new flags, none lost (`docs/evaluation.md`).
+- Golden set v3.6: 34 rows for the refusal repair (RS-001 to RS-034), 551 cases in
+  all. The v1.7 rules get 11 of the 34 right. The 517 older cases keep their outputs.
 - Dashboard development tooling: cross-spawn 7.1.2, typescript-eslint 8.77.0
   (with minimatch 11.0.21) and parse5 8.1.1, which clears every `npm audit`
   finding. None of these packages is in the built dashboard.
+- es-toolkit 1.54.0 (used by the charts), which repairs a high-severity advisory
+  (GHSA-mc5p-3gj7-h877) in versions before 1.53.1.
 
 ## [1.7] - 2026-11-16
 

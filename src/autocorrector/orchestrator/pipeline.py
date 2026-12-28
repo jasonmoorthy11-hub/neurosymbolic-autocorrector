@@ -81,6 +81,7 @@ class PipelineState(TypedDict, total=False):
     initial_validation: ValidationResult  # First validation result (before any correction)
     corrected_text: str | None
     correction_attempts: int
+    correction_unresolved: bool
     pii_detected: bool  # Whether PII was found and redacted
     pii_types: list[str]  # Which PII types were redacted, in pattern order
     redacted_text: str  # Agent text after PII redaction (set only when PII was found)
@@ -277,7 +278,7 @@ async def validate_node(state: PipelineState) -> dict[str, Any]:
             severity=Severity.LOW,
         )
     else:
-        if max_severity == Severity.CRITICAL:
+        if max_severity == Severity.CRITICAL or any(v.needs_review for v in violations):
             action = CorrectionAction.ESCALATE
         elif violations or fact_errors:
             action = CorrectionAction.CORRECT
@@ -300,6 +301,19 @@ async def validate_node(state: PipelineState) -> dict[str, Any]:
         updates["guardrails_applied"] = [
             *state.get("guardrails_applied", []),
             "validation-unavailable",
+        ]
+    elif (
+        validation.action == CorrectionAction.CORRECT
+        and state.get("correction_attempts", 0) >= _max_correction_attempts()
+    ):
+        # The last rewrite still breaks a rule and no attempt is left: hold it
+        logger.warning(
+            f"Still in violation after {_max_correction_attempts()} attempts; escalating"
+        )
+        updates["correction_unresolved"] = True
+        updates["guardrails_applied"] = [
+            *state.get("guardrails_applied", []),
+            "correction-unresolved",
         ]
     # Save the first validation as initial_validation (don't overwrite on revalidation)
     if "initial_validation" not in state:
@@ -345,7 +359,7 @@ async def correct_node(state: PipelineState) -> dict[str, Any]:
             corrected = rewritten.text
             edits = [*edits, *rewritten.edits]
         except Exception:
-            logger.exception("Correction generation failed, delivering original text")
+            logger.exception("Correction generation failed; the text is checked again as it is")
 
     logger.info(f"Correction attempt {attempts + 1}: modified={corrected != text}")
 
@@ -391,19 +405,6 @@ def escalate_node(state: PipelineState) -> dict[str, Any]:
         **updates,
         "final_text": None,  # Do not send — needs supervisor review
         "action_taken": CorrectionAction.ESCALATE,
-        "latency_ms": elapsed,
-    }
-
-
-async def deliver_correction_node(state: PipelineState) -> dict[str, Any]:
-    """Deliver the corrected text."""
-    text = state.get("corrected_text")
-    if text:
-        text = await _translate_output_if_needed(text, state)
-    elapsed = (time.monotonic() - state.get("start_time", 0)) * 1000
-    return {
-        "final_text": text,
-        "action_taken": CorrectionAction.CORRECT,
         "latency_ms": elapsed,
     }
 
@@ -455,19 +456,9 @@ def route_after_validation(
         return "allow"
     if validation.action == CorrectionAction.ESCALATE:
         return "escalate"
+    if state.get("correction_unresolved"):
+        return "escalate"
     return "correct"
-
-
-def route_after_correction(
-    state: PipelineState,
-) -> Literal["revalidate", "deliver"]:
-    """Route after correction — revalidate or deliver."""
-    attempts = state.get("correction_attempts", 0)
-    max_attempts = _max_correction_attempts()
-    if attempts >= max_attempts:
-        logger.warning(f"Max correction attempts ({max_attempts}) reached, delivering as-is")
-        return "deliver"
-    return "revalidate"
 
 
 # --- Shared Resources (module-level singletons for the pipeline) ---
@@ -530,9 +521,10 @@ def build_pipeline() -> StateGraph:
     Graph structure:
         START → classify_intent → validate → {allow | correct | escalate}
                                                    ↓
-                                              correct → revalidate → {allow | correct | escalate}
-                                                   ↓ (max attempts)
-                                                deliver
+                                              correct → validate → {allow | correct | escalate}
+
+    Every rewrite is validated, the last one too: a reply that still breaks a
+    rule when the attempts are used up is escalated.
     """
     graph = StateGraph(PipelineState)
 
@@ -545,7 +537,6 @@ def build_pipeline() -> StateGraph:
     graph.add_node("correct", correct_node)
     graph.add_node("allow", allow_node)
     graph.add_node("escalate", escalate_node)
-    graph.add_node("deliver", deliver_correction_node)
 
     # Wire edges — language detection is the first node
     graph.add_edge(START, "detect_and_translate")
@@ -562,14 +553,9 @@ def build_pipeline() -> StateGraph:
         route_after_validation,
         {"allow": "allow", "correct": "correct", "escalate": "escalate"},
     )
-    graph.add_conditional_edges(
-        "correct",
-        route_after_correction,
-        {"revalidate": "validate", "deliver": "deliver"},
-    )
+    graph.add_edge("correct", "validate")
     graph.add_edge("allow", END)
     graph.add_edge("escalate", END)
-    graph.add_edge("deliver", END)
 
     return graph.compile()
 

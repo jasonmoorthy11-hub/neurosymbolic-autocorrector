@@ -5,7 +5,7 @@ AI quality assurance system that **corrects** (not blocks) agent outputs in real
 ## Commands
 
 ```bash
-# Tests (1892 passing offline; the 16 Neo4j integration tests are skipped without the opt-in below)
+# Tests (2112 passing offline; the 16 Neo4j integration tests are skipped without the opt-in below)
 python3 -m pytest
 python3 -m pytest --ignore=tests/test_neo4j_integration.py  # skip Neo4j tests
 # Neo4j integration tests: they DELETE EVERY NODE, so a disposable server only (e.g. the compose one)
@@ -17,21 +17,21 @@ python3 -m pytest -k "test_name" -v                          # single test
 # Demo (15 scenarios: 10 step-by-step + 5 full pipeline)
 python3 scripts/demo.py
 
-# Evaluation (517-case golden dataset v3.5, in-sample)
+# Evaluation (551-case golden dataset v3.6, in-sample)
 python3 scripts/evaluate.py
 python3 scripts/evaluate.py --llm-judge              # with LLM quality scoring
 python3 scripts/evaluate.py --invariants             # corrected text: idempotence, edit replay, untouched sentences, citations, output hashes
 python3 scripts/evaluate.py --category true_positive  # filter by category
-# Held-out set (60 blind cases): do NOT run, edit or tune on it. Its first and only
-# run is published in docs/evaluation.md; fixes go into new golden rows.
+# Held-out set (60 blind cases): do NOT run, edit or tune on it. Its blind run and
+# one later comparison (2026-12-27) are published in docs/evaluation.md; fixes go into new golden rows.
 #   python3 scripts/evaluate.py --dataset heldout
 python3 scripts/bench_pii.py                          # external PII span benchmark (downloads once into .cache/)
 python3 scripts/bench_pii.py --detector presidio      # report-only comparison; needs the [bench] extra + spaCy en_core_web_lg
 python3 scripts/bench_real_turns.py --input turns.jsonl   # flag report for any JSONL of agent turns
-# Real-turn audit on ABCD: a registered run, published in docs/evaluation.md. Do not
-# re-run it to tune; fixes go into new golden rows.
+# Real-turn audit on ABCD: a registered run and one later comparison (2026-12-27), published
+# in docs/evaluation.md. Do not re-run it to tune; fixes go into new golden rows.
 #   python3 scripts/bench_real_turns.py --flagged .private/abcd_flagged.jsonl
-python3 scripts/mutate_policy.py                      # mutation score of the golden set (about 70 s, not in CI)
+python3 scripts/mutate_policy.py                      # mutation score of the golden set (about 75 s, not in CI)
 python3 scripts/audit_keywords.py --check             # dictionary words a rule keyword matches by accident
 python3 scripts/check_wheel.py dist/*.whl             # after `python3 -m build --wheel`: server in, held-out set out, extras optional
 
@@ -47,7 +47,7 @@ python3 scripts/record_replay.py --check   # exit 1 if stale; re-record after pi
 cd dashboard && npm test      # vitest
 cd dashboard && VITE_REPLAY=1 npm run dev  # replay mode, no backend
 cd dashboard && npm run tryit:assets       # Pyodide runtime + wheels + rule core -> public/tryit/ (not committed; the Try it panel needs it)
-python3 scripts/tryit_expected.py > /tmp/expected.json && (cd dashboard && npm run tryit:parity /tmp/expected.json)  # CPython vs Pyodide, 535 replies
+python3 scripts/tryit_expected.py > /tmp/expected.json && (cd dashboard && npm run tryit:parity /tmp/expected.json)  # CPython vs Pyodide, 569 replies
 
 # Lint
 ruff check src tests scripts
@@ -98,7 +98,7 @@ src/autocorrector/
 ├── explainability/    — Correction reasoning engine
 ├── guardrails/        — pii.py (PII patterns and span functions, no third-party imports), validators.py (Guardrails AI validators around them), nemo_rails.py (NeMo wrapper), telemetry.py (Guardrails telemetry off switch)
 ├── intent_classifier/ — Rule-based intent detection (9 types)
-├── knowledge_graph/   — store.py (KG + LLM corrections), defaults.py, rules.py, facts.py, claims.py, rewriter.py (span tier), templates.py, schema.py (Neo4j seed); ingestion.py (the Markdown parser also reads `policies/` for the citation check in evaluation/invariants.py) and retriever.py are experimental
+├── knowledge_graph/   — store.py (KG + LLM corrections), defaults.py, rules.py, non_offers.py (what a refusal excuses), amount_words.py, facts.py, claims.py, rewriter.py (span tier), templates.py, schema.py (Neo4j seed); ingestion.py (the Markdown parser also reads `policies/` for the citation check in evaluation/invariants.py) and retriever.py are experimental
 ├── mcp_server/        — server.py (FastMCP tools + resources)
 ├── multilingual/      — Language detection + LLM translation (detector.py, translator.py)
 └── orchestrator/      — pipeline.py (LangGraph graph definition), runner.py (the same deterministic path as one coroutine, no LangGraph; `tests/test_runner_parity.py` holds the two together)

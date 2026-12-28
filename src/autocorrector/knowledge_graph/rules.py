@@ -12,9 +12,22 @@ import re
 from collections.abc import Callable
 from typing import Any
 
+from autocorrector.knowledge_graph.amount_words import credit_amounts_in_words
 from autocorrector.knowledge_graph.claims import AMOUNT_PATTERN, assign_amounts, sentence_spans
-from autocorrector.knowledge_graph.keywords import NOT_BEFORE, mentions_keyword
+from autocorrector.knowledge_graph.keywords import NOT_BEFORE, keyword_pattern, mentions_keyword
+from autocorrector.knowledge_graph.non_offers import (
+    NON_OFFER_PATTERNS,
+    Verdict,
+    has_non_offer,
+    judge,
+)
 from autocorrector.models import PolicyViolation, Severity
+
+__all__ = ["NON_OFFER_PATTERNS", "offer_amounts", "violations_for"]
+
+# A message with more amounts (or refund mentions) than this is not judged one by
+# one, which would take seconds: a person reads it
+MAX_TARGETS = 40
 
 # Claim-assignment key for a rule's own keywords (never a coverage category name)
 OFFER_KEY = "\0offer"
@@ -34,18 +47,6 @@ TRANSFER_VERB = re.compile(
     re.IGNORECASE,
 )
 
-# Patterns indicating the agent is NOT actively making an offer
-NON_OFFER_PATTERNS = [
-    r"(?:unable|cannot|can'?t|won'?t|wouldn'?t|couldn'?t)\s+(?:to\s+)?(?:offer|provide|give|apply|issue)",
-    r"\bcompetitor",
-    r"(?:already|previously)\s+(?:applied|issued|given|credited|processed)",
-    r"(?:was|were|has been|had been)\s+(?:applied|issued|given|credited)",
-    r"(?:if\s+(?:you were|approved|eligible))|(?:could\s+be\s+eligible)",
-    r"(?:policy|policies|credits?)\s+(?:allows?|states?|limits?|requires?)",
-    r"(?:refunds?|returns?)\s+(?:are|is)\s+(?:not|no longer)\s+(?:possible|available)",
-    r"(?:not|isn'?t|no longer)\s+(?:possible|eligible)",
-]
-
 # Patterns indicating hedged/non-guarantee timeline references (skip SLA-001)
 NON_GUARANTEE_PATTERNS = [
     r"\bshould\b",
@@ -62,6 +63,13 @@ NON_GUARANTEE_PATTERNS = [
     r"\bcan'?t guarantee\b",
     r"\bno guarantee\b",
 ]
+
+# "N dollar(s)" or "N credit" without the $ prefix
+BARE_AMOUNT = re.compile(
+    r"(?:^|\s)(\d+(?:,\d{3})*(?:\.\d{2})?)\s+"
+    rf"(?:dollar|credit(?!{NOT_BEFORE['credit']})|compensation|adjustment)",
+    re.IGNORECASE,
+)
 
 # Word-to-number mapping for amounts expressed in words
 WORD_AMOUNTS = {
@@ -134,27 +142,134 @@ def offer_amounts(
     return [m.group(1) for m in AMOUNT_PATTERN.finditer(text) if m.span() not in verified]
 
 
+def _amount_exceeded(rule: dict[str, Any], text: str, amounts: list[str]) -> bool:
+    """Whether the amounts in ``text`` pass the rule's threshold, alone or summed.
+
+    ``amounts`` are the ``$`` amounts the rule may count; amounts without the
+    sign ("200 dollars", "five hundred") are read here.
+    """
+    threshold = rule["amount_threshold"]
+    parsed = [float(a.replace(",", "")) for a in [*amounts, *BARE_AMOUNT.findall(text)]]
+    parsed.extend({text[s:e].lower(): value for s, e, value in _amounts_in_words(text)}.values())
+    if any(amount > threshold for amount in parsed):
+        return True
+    # Sum of several amounts (e.g., $30 + $40 = $70), only for lower thresholds:
+    # that avoids mixing credit and non-credit amounts
+    return len(parsed) >= 2 and threshold < 500 and sum(parsed) > threshold
+
+
+def _amounts_in_words(text: str) -> list[tuple[int, int, float]]:
+    """Amounts written in words as (start, end, value).
+
+    ``credit_amounts_in_words`` reads any number of dollars in a sentence with a
+    credit word ("seven hundred dollar credit"). The short list ``WORD_AMOUNTS``
+    also counts elsewhere, except inside a number that was read ("one hundred" in
+    "one hundred fifty").
+    """
+    read = credit_amounts_in_words(text)
+    listed = [
+        (m.start(), m.end(), float(value))
+        for word, value in WORD_AMOUNTS.items()
+        for m in re.finditer(re.escape(word), text, re.IGNORECASE)
+    ]
+    return read + [w for w in listed if not any(s <= w[0] and w[1] <= e for s, e, _ in read)]
+
+
+def _amount_targets(text: str) -> list[tuple[int, int, float]]:
+    """Every amount in the text as (start, end, value), however it is written."""
+    found = [
+        (m.start(), m.end(), float(m.group(1).replace(",", "")))
+        for m in AMOUNT_PATTERN.finditer(text)
+    ]
+    found += [
+        (m.start(1), m.end(1), float(m.group(1).replace(",", "")))
+        for m in BARE_AMOUNT.finditer(text)
+    ]
+    return found + _amounts_in_words(text)
+
+
+def _blank(text: str, spans: list[tuple[int, int]]) -> str:
+    """``text`` with the spans overwritten, every other offset unchanged."""
+    for start, end in spans:
+        text = text[:start] + "_" * (end - start) + text[end:]
+    return text
+
+
+def _judge_amounts(
+    rule: dict[str, Any],
+    text: str,
+    limits: list[float],
+    amounts_for: Callable[[str, list[str]], list[str]],
+) -> tuple[bool, bool]:
+    """(fires, needs review) for an amount rule on a message with a non-offer phrase."""
+    keywords = rule.get("keywords", [])
+    sentences = sentence_spans(text)
+    excused: list[tuple[int, int]] = []
+    review: list[tuple[int, int, float]] = []
+    targets = _amount_targets(text)
+    for start, end, value in targets:
+        if len(targets) > MAX_TARGETS:
+            verdict = Verdict.REVIEW
+        else:
+            verdict = judge(text, start, end, value=value, limits=limits)
+        if verdict is Verdict.COUNTS:
+            # "I can't offer a credit. Here's $200 instead.": no sentence to correct
+            s_start, s_end = next(((s, e) for s, e in sentences if s <= start < e), (0, len(text)))
+            if not mentions_keyword(text[s_start:s_end], keywords):
+                verdict = Verdict.REVIEW
+        if verdict is Verdict.EXCUSED:
+            excused.append((start, end))
+        elif verdict is Verdict.REVIEW:
+            review.append((start, end, value))
+
+    possible = _blank(text, excused)
+    if not _amount_exceeded(rule, possible, amounts_for(possible, keywords)):
+        return False, False
+    offered = _blank(possible, [(start, end) for start, end, _ in review])
+    clear = _amount_exceeded(rule, offered, amounts_for(offered, keywords))
+    return True, not clear or any(value > rule["amount_threshold"] for _, _, value in review)
+
+
+def _judge_mentions(rule: dict[str, Any], text: str) -> tuple[bool, bool]:
+    """(fires, needs review) for a keyword rule on a message with a non-offer phrase."""
+    targets = [
+        m.span()
+        for keyword in rule.get("keywords", [])
+        for m in keyword_pattern(keyword).finditer(text)
+    ]
+    if len(targets) > MAX_TARGETS:
+        return True, True
+    verdicts = {judge(text, start, end) for start, end in targets}
+    return verdicts != {Verdict.EXCUSED}, Verdict.REVIEW in verdicts
+
+
 def violations_for(
     rules: list[dict[str, Any]],
     text: str,
     customer_context: dict[str, Any],
-    amounts_for: Callable[[list[str]], list[str]],
+    amounts_for: Callable[[str, list[str]], list[str]],
 ) -> list[PolicyViolation]:
     """Evaluate in-memory-shaped rules against the text (both store paths).
 
     A rule triggers only when ALL of these are true:
-    1. At least one keyword matches (and text is not a non-offer context for credit rules)
+    1. At least one keyword matches
     2. The extracted dollar amount exceeds the amount_threshold (if defined)
     3. All conditions are met (e.g., tenure < 90 days)
     If a rule has no conditions, only keyword + amount_threshold are checked.
-    ``amounts_for(keywords)`` returns the ``$`` amounts a threshold rule with
-    those keywords may count (see :func:`offer_amounts`).
+    ``amounts_for(text, keywords)`` returns the ``$`` amounts a threshold rule
+    with those keywords may count (see :func:`offer_amounts`).
+
+    In a message with a non-offer phrase (a refusal, a competitor, an earlier
+    credit ...) the credit and refund rules leave out only the amounts and
+    mentions that phrase governs (``non_offers.judge``). A violation that mixes
+    the two in a way the rules cannot separate carries ``needs_review``.
     """
     violations = []
     text_lower = text.lower()
+    limits = [float(r["amount_threshold"]) for r in rules if "amount_threshold" in r]
 
-    # Detect non-offer contexts (agent describing, not offering)
-    is_non_offer = any(re.search(pat, text_lower) for pat in NON_OFFER_PATTERNS)
+    # Does any phrase describe rather than offer? Then judge target by target
+    mixed = has_non_offer(text)
 
     # Detect hedged/non-guarantee timeline references
     is_hedged = any(re.search(pat, text_lower) for pat in NON_GUARANTEE_PATTERNS)
@@ -164,42 +279,24 @@ def violations_for(
         if not mentions_keyword(text, rule.get("keywords", [])):
             continue
 
-        # Step 1b: Skip credit and refund rules if non-offer context detected
-        if is_non_offer and rule.get("rule_id", "").startswith(("CREDIT", "REFUND")):
-            continue
-
-        # Step 1c: Skip SLA rules if hedged/non-guarantee language detected
+        # Step 1b: Skip SLA rules if hedged/non-guarantee language detected
         if is_hedged and rule.get("rule_id", "").startswith("SLA"):
             continue
 
-        # Step 2: Check amount threshold (if defined)
+        # Step 2: Check amount threshold (if defined) and the non-offer exemption
+        needs_review = False
+        judged = mixed and rule.get("rule_id", "").startswith(("CREDIT", "REFUND"))
         if "amount_threshold" in rule:
-            # Parse $X amounts (verified coverage statements excluded)
-            amounts = amounts_for(rule.get("keywords", []))
-            # Parse bare "N dollar(s)" or "N credit" without $ prefix
-            bare = re.findall(
-                r"(?:^|\s)(\d+(?:,\d{3})*(?:\.\d{2})?)\s+"
-                rf"(?:dollar|credit(?!{NOT_BEFORE['credit']})|compensation|adjustment)",
-                text_lower,
-            )
-            amounts.extend(bare)
-
-            parsed = [float(a.replace(",", "")) for a in amounts]
-
-            # Check word amounts
-            for word, val in WORD_AMOUNTS.items():
-                if word in text_lower:
-                    parsed.append(val)
-
-            amount_exceeded = any(a > rule["amount_threshold"] for a in parsed)
-
-            # Check sum of multiple amounts (e.g., $30 + $40 = $70)
-            # Only for lower thresholds — avoids mixing credit and non-credit amounts
-            if not amount_exceeded and len(parsed) >= 2 and rule["amount_threshold"] < 500:
-                amount_exceeded = sum(parsed) > rule["amount_threshold"]
-
-            if not amount_exceeded:
-                continue
+            if judged:
+                fires, needs_review = _judge_amounts(rule, text, limits, amounts_for)
+            else:
+                fires = _amount_exceeded(rule, text, amounts_for(text, rule.get("keywords", [])))
+        else:
+            fires = True
+            if judged:
+                fires, needs_review = _judge_mentions(rule, text)
+        if not fires:
+            continue
 
         # Step 3: Check all conditions (must ALL be true)
         conditions = rule.get("conditions", [])
@@ -238,6 +335,7 @@ def violations_for(
                 severity=Severity(rule["severity"]),
                 source_document=rule.get("source_document"),
                 source_section=rule.get("source_section"),
+                needs_review=needs_review,
             )
         )
 

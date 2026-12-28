@@ -49,6 +49,9 @@ class PolicyViolation(BaseModel):
     severity: Severity
     source_document: str | None = None
     source_section: str | None = None
+    # The reply mixes this offer with a refusal or another non-offer phrase in a way
+    # the rules cannot separate: a person decides, whatever the severity
+    needs_review: bool = False
 
 
 class FactCheckResult(BaseModel):

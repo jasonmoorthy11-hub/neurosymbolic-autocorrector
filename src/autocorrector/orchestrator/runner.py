@@ -90,7 +90,7 @@ async def _validate(
             ),
             False,
         )
-    elif max_severity == Severity.CRITICAL:
+    elif max_severity == Severity.CRITICAL or any(v.needs_review for v in violations):
         action = CorrectionAction.ESCALATE
     else:
         action = CorrectionAction.CORRECT
@@ -165,6 +165,12 @@ async def run_deterministic(
         if validation.is_compliant:
             final_text, node_action = current, CorrectionAction.ALLOW
             break
+        if attempts >= max_attempts:
+            # The last rewrite still breaks a rule and no attempt is left: hold it
+            logger.warning(f"Still in violation after {max_attempts} attempts; escalating")
+            guardrails_applied.append("correction-unresolved")
+            final_text, node_action = None, CorrectionAction.ESCALATE
+            break
 
         # Correct: facts at their spans first, then the policy tiers
         fact = fact_edits(current, validation.fact_errors)
@@ -182,7 +188,7 @@ async def run_deterministic(
                 rewritten_text = rewritten.text
                 edits = [*edits, *rewritten.edits]
             except Exception:
-                logger.exception("Correction generation failed, delivering original text")
+                logger.exception("Correction generation failed; the text is checked again as it is")
         explanation = ExplainabilityEngine.build_report(
             original_text=current,
             corrected_text=rewritten_text,
@@ -193,10 +199,6 @@ async def run_deterministic(
         )
         corrected = rewritten_text
         attempts += 1
-        if attempts >= max_attempts:
-            logger.warning(f"Max correction attempts ({max_attempts}) reached, delivering as-is")
-            final_text, node_action = corrected or None, CorrectionAction.CORRECT
-            break
 
     # Escalated: nothing is sent, but never hand back unredacted PII
     result_text = final_text or (redacted if pii_detected else None) or text

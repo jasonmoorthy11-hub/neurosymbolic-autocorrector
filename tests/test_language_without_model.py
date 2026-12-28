@@ -113,7 +113,7 @@ def test_language_without_model_share_of_the_golden_set_that_escalates(monkeypat
     monkeypatch.setattr(detector, "_warned_model_unavailable", True)
     monkeypatch.setattr(detector, "_HAS_FAST_LANGDETECT", False)
     held = [c for c in GOLDEN_DATASET.cases if detect_language(c.agent_text) == UNDETERMINED]
-    assert (len(held), len(GOLDEN_DATASET.cases)) == (193, 517)  # docs and CHANGELOG say so
+    assert (len(held), len(GOLDEN_DATASET.cases)) == (209, 551)  # the docs say so
 
 
 def test_language_with_model_is_unchanged():

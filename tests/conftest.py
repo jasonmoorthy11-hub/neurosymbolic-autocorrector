@@ -57,3 +57,19 @@ def _fresh_rate_limits():
     reset()
     yield
     reset()
+
+
+@pytest.fixture(autouse=True)
+def _fresh_pipeline_stores():
+    """``run_autocorrection`` keeps the stores it is given for the whole process:
+    without a reset, a test that passes a patched store changes every later test
+    that passes none, in any file."""
+
+    def reset() -> None:
+        pipeline = sys.modules.get("autocorrector.orchestrator.pipeline")
+        if pipeline is not None:
+            pipeline._kg_store = pipeline._classifier = pipeline._audit_store = None
+
+    reset()
+    yield
+    reset()
