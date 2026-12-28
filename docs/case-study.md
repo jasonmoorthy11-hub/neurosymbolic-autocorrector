@@ -25,7 +25,8 @@ confirm a test fails. The numbers come from [evaluation.md](evaluation.md).
   skips the policy check should not end in "allowed". A policy or fact
   check that raises escalates with the tag `validation-unavailable` (v1.1). A later
   review found two more such paths, a refusal that switched off the credit rules and
-  a last rewrite nobody checked; both hold the reply now
+  a last rewrite nobody checked. Each amount is now judged by itself, though some
+  wordings still pass, and a rewrite that still breaks a rule is held
   ([evaluation](evaluation.md#the-refusal-exemption-narrowed-2026-12-27)).
 
 ## 2. The demo called an escalation a correction
@@ -159,13 +160,14 @@ confirm a test fails. The numbers come from [evaluation.md](evaluation.md).
   were allowed through. One miss is a harmful correction: a
   correct comparison with another plan's limit was "fixed" into a false statement.
 - **What was done:** reported as-is, every miss classified (`37c8c79`). The cases are
-  not edited and the set is not re-run; fixes go into new golden rows, and any
+  not edited and the set is not used for tuning; fixes go into new golden rows, and any
   post-fix accuracy claim needs a new blind set.
 - **Fixed since:** in v1.1 every rule runs on its own triggers and the intent only
   orders them (`2d09adb`), and an amount is checked against the plan its sentence
   names; in v1.2 one keyword hit scores at the pattern's base confidence instead of
   being divided by the keyword list's length (`9608bc0`). The held-out numbers above
-  are still the first run's.
+  are still the first run's. It was run once more in December 2026, openly and no longer
+  blind, to see whether a later repair changed any case; it changed none.
 - **Principle:** a perfect in-sample score is a regression suite, not evidence. Write
   the test before you look, run it once, and publish what it says.
 

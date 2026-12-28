@@ -21,7 +21,8 @@ and how the replay demo is built. Paths are relative to `src/autocorrector/`.
 | `escalate` | Returns no text: held for a supervisor; runs the PII rail first if an early exit (a NeMo block) skipped it | — |
 
 Routing after `validate` (`route_after_validation`): translation failed or a check
-raised → escalate; compliant → allow; any critical violation → escalate; otherwise correct. After
+raised → escalate; compliant → allow; any critical violation, or one marked
+`needs_review` → escalate; otherwise correct. After
 `correct`, the corrected text goes back through `validate`, so it can be allowed,
 corrected again or escalated. A text that still breaks a rule after
 `AUTOCORRECTOR_MAX_CORRECTION_ATTEMPTS` corrections (default 3) is escalated, with
@@ -65,12 +66,16 @@ credit, a condition or a policy statement governs (`knowledge_graph/non_offers.p
 Each amount and each refund mention is judged by itself. It is excused only when
 listed words join it to the phrase, the clause does not refuse merely the way, the
 place or the time ("by check", "until tomorrow"), and no listed word before or
-after it refers back to it. A report of an earlier credit needs a past time of its own.
+after it refers back to it. A report of an earlier credit needs a past time of its own,
+unless it names an earlier agent ("the last agent gave you ...").
 A plain offer in its own sentence is corrected there; anything
 between the two is held for a supervisor (`needs_review`).
 
+A reply with more than 40 amounts or refund mentions is held without judging them.
+
 An offer without a credit word ("I'll take $60 off") is not read. An amount in words is
 read in a sentence with one ("a seven hundred dollar credit", `knowledge_graph/amount_words.py`).
+A short list of round amounts ("five hundred") counts in any sentence of such a reply.
 
 With Neo4j connected (`AUTOCORRECTOR_NEO4J_*`, `scripts/seed_neo4j.py`), rules,
 facts and correction templates are read with parameterized Cypher. The seed
@@ -203,8 +208,8 @@ The React app in `dashboard/` builds in one of two modes (`VITE_REPLAY`):
 
 ## Evaluation
 
-`evaluation/`: `dataset.py` (517 golden cases, in-sample), `heldout.py` (60 blind
-cases, run once), `scorer.py` (action accuracy, precision/recall, F0.5, secondary
+`evaluation/`: `dataset.py` (517 golden cases, in-sample), `heldout.py` (60
+cases, blind on their first run, run once more on 2026-12-27), `scorer.py` (action accuracy, precision/recall, F0.5, secondary
 checks, 95% Wilson intervals, latency percentiles), `runner.py`, `registry.py`
 (`--dataset golden|heldout`), `llm_judge.py` (optional, needs a key).
 `scripts/bench_pii.py` scores the PII rail against an external span-labelled

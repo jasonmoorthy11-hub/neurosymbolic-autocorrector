@@ -16,10 +16,10 @@ non-English replies to escalation); an LLM correction tier is optional.
 **Results at a glance** (commands and full output in [docs/evaluation.md](docs/evaluation.md)):
 
 - **What it does:** checks each reply against 8 policy rules, plan coverage facts and a 10-type PII rail, then allows, corrects or escalates it. No LLM on the default path; about 12 ms per reply.
-- **Regression suite:** 517/517 actions correct on the golden set. Those cases were written alongside the code, so this shows nothing broke, not how accurate it is. A [mutation run](docs/evaluation.md#mutation-score-how-much-of-the-rule-set-the-golden-suite-pins-down) found the suite noticed only 43 of 104 single changes to the rules; with 56 rows written against the survivors it notices 97.
-- **Blind test:** 53/60 actions correct (88.3%, 95% CI 77.8–94.2) on a held-out set written from the policy text and committed before its only run.
+- **Regression suite:** 517/517 actions correct on the golden set. Those cases were written alongside the code, so this shows nothing broke, not how accurate it is. A [mutation run](docs/evaluation.md#mutation-score-how-much-of-the-rule-set-the-golden-suite-pins-down) found the suite noticed only 43 of 104 single changes to the rules; 56 rows written against the survivors raised that to 98; since 2026-12-27 it is 97.
+- **Blind test:** 53/60 actions correct (88.3%, 95% CI 77.8–94.2) on a held-out set written from the policy text and committed before its first run. It was run once more on 2026-12-27, no longer blind, to check a repair: no case changed ([second run](docs/evaluation.md#the-two-closed-sets-run-once-more-2026-12-27)).
 - **External PII benchmark:** precision 63.6%, recall 46.5% on the English rows of a public synthetic finance set. The regex rail misses about half of the spans.
-- **Real agent turns:** on 19,144 human-written agent turns from a public role-play dataset, the pipeline flagged about 0.3% where the refund rule cannot fire, and about 3 in 10 of those flags were right (16 of 57 and 15 of 50). Most flags on other people's wording were wrong. The [audit](docs/evaluation.md#real-agent-turns-results-one-run-2026-11-09) lists every class; two were fixed afterwards; the other two, among them the largest (the refund rule firing on the word), were not; the data was not re-scored.
+- **Real agent turns:** on 19,144 human-written agent turns from a public role-play dataset, the pipeline flagged about 0.3% where the refund rule cannot fire, and about 3 in 10 of those flags were right (16 of 57 and 15 of 50). Most flags on other people's wording were wrong. The [audit](docs/evaluation.md#real-agent-turns-results-one-run-2026-11-09) lists every class; two were fixed afterwards; the other two, among them the largest (the refund rule firing on the word), were not; the data was not re-scored for those fixes. On 2026-12-27 it was run once more to compare old and new code for a later repair ([second run](docs/evaluation.md#the-two-closed-sets-run-once-more-2026-12-27)).
 
 ![The replay dashboard at 2x: metrics and charts fill in as the 25 recorded runs arrive, then the agent feed and pipeline trace show each correction with its cited rule](docs/media/replay.gif)
 
@@ -88,7 +88,7 @@ flowchart TD
     D --> E["Intent classifier<br/>9 intents, rule-based"]
     E --> F["PII rail<br/>10 regex types, redacted to tokens"]
     F --> G["Validate<br/>domain rules for the intent,<br/>universal rules, coverage facts"]
-    G -->|"critical rule, or no translation"| I["Escalate<br/>held for a supervisor, nothing sent"]
+    G -->|"critical, unclear or not checkable"| I["Escalate<br/>held for a supervisor, nothing sent"]
     G -->|compliant| H["Send<br/>translated back if needed"]
     G -->|"violation or fact error"| FX["Fact edits at the claimed spans"]
     FX -->|"policy violations"| T1["1. Neo4j template<br/>if connected"]
@@ -164,17 +164,17 @@ Four numbers, kept separate because they mean different things. All are from
 | Golden, 517 cases | Self-authored, **in-sample**: written alongside the code and used during development; 107 rows added after the held-out run | 517/517 actions correct (99.3–100.0) |
 | Held-out, 60 cases | Self-authored, **held-out**: written blind from the policy text, committed before its first run | 53/60 actions correct, 88.3% (77.8–94.2) |
 | External PII spans | gretelai/synthetic_pii_finance_multilingual, test split, our 10 PII types | English: precision 63.6% (62.0–65.3), recall 46.5% (45.1–48.0); all 7 languages: 55.4% / 34.2% |
-| Real agent turns | ABCD v1.1, 19,144 human-written agent turns, three assumed customer contexts, one run before the fixes it led to | Flagged 0.30%, 0.26% and 3.03% of turns; flags that were right: 28.1% (18.1–40.8), 30.0% (19.1–43.8), 41.8% (37.9–45.9) |
+| Real agent turns | ABCD v1.1, 19,144 human-written agent turns, three assumed customer contexts, the run before the fixes it led to | Flagged 0.30%, 0.26% and 3.03% of turns; flags that were right: 28.1% (18.1–40.8), 30.0% (19.1–43.8), 41.8% (37.9–45.9) |
 
 The in-sample score is a regression suite, not evidence of accuracy. The held-out
-set was run once; those numbers stay as first reported, and every one of its 7
+numbers are from its one blind run and stay as first reported, and every one of its 7
 misses is classified in [docs/evaluation.md](docs/evaluation.md#every-miss-classified)
 (5 bugs, 1 ambiguous case, 1 deliberate fail-closed limitation). Held-out precision
 was 30/32 = 93.8% (79.9–98.3) and recall 30/35 = 85.7% (70.6–93.7), with "flagged"
 meaning any non-allow action.
 
 ```bash
-python3 scripts/evaluate.py --dataset heldout   # already run once (results above); re-running it does not make it blind again
+python3 scripts/evaluate.py --dataset heldout   # already run twice; only the first run was blind, another one is not
 python3 scripts/bench_pii.py                    # downloads the benchmark once into .cache/
 python3 scripts/bench_real_turns.py --input turns.jsonl   # what the pipeline flags in your own JSONL of agent turns
 python3 scripts/mutate_policy.py                # mutation score of the golden set (about 70 s)
@@ -219,7 +219,7 @@ The answer depends on where Presidio's score is cut. At ≥ 0.5 it is far more
 precise than this project's regex rail (90.7% against 58.7%) with lower recall
 (66.5% against 72.9%); at ≥ 0.4 it has higher recall (80.1%) and lower precision
 (48.8%). It has no recognizer for street addresses or dates of birth
-([details](docs/evaluation.md#compared-with-presidio-english-2026-11-09)).
+([details](docs/evaluation.md#compared-with-presidio-english-2026-11-09-re-run-2026-11-11)).
 Presidio is not a dependency.
 
 ## Replay demo (no backend)

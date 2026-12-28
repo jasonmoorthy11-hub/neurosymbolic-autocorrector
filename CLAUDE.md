@@ -22,14 +22,14 @@ python3 scripts/evaluate.py
 python3 scripts/evaluate.py --llm-judge              # with LLM quality scoring
 python3 scripts/evaluate.py --invariants             # corrected text: idempotence, edit replay, untouched sentences, citations, output hashes
 python3 scripts/evaluate.py --category true_positive  # filter by category
-# Held-out set (60 blind cases): do NOT run, edit or tune on it. Its first and only
-# run is published in docs/evaluation.md; fixes go into new golden rows.
+# Held-out set (60 blind cases): do NOT run, edit or tune on it. Its blind run and
+# one later comparison (2026-12-27) are published in docs/evaluation.md; fixes go into new golden rows.
 #   python3 scripts/evaluate.py --dataset heldout
 python3 scripts/bench_pii.py                          # external PII span benchmark (downloads once into .cache/)
 python3 scripts/bench_pii.py --detector presidio      # report-only comparison; needs the [bench] extra + spaCy en_core_web_lg
 python3 scripts/bench_real_turns.py --input turns.jsonl   # flag report for any JSONL of agent turns
-# Real-turn audit on ABCD: a registered run, published in docs/evaluation.md. Do not
-# re-run it to tune; fixes go into new golden rows.
+# Real-turn audit on ABCD: a registered run and one later comparison (2026-12-27), published
+# in docs/evaluation.md. Do not re-run it to tune; fixes go into new golden rows.
 #   python3 scripts/bench_real_turns.py --flagged .private/abcd_flagged.jsonl
 python3 scripts/mutate_policy.py                      # mutation score of the golden set (about 70 s, not in CI)
 python3 scripts/audit_keywords.py --check             # dictionary words a rule keyword matches by accident

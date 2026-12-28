@@ -20,8 +20,10 @@ the package metadata, the dashboard API and `/health` read.
   (`correction-unresolved`). It was sent without another check. The MCP tool
   `get_correction` checks its result too: `corrected_text` is null when it still
   breaks a rule, and also when `validate_action` escalates the original.
-  `is_compliant` and `reason` stand beside it. It corrects what its own check finds,
+  `reason` says why, and `is_compliant` is true when the returned text is compliant. It corrects what its own check finds,
   not the list the caller passes, which could change a reply that was fine.
+- The held-out set and the ABCD turns were run once more, old rules against new: no
+  held-out case changed; on ABCD 13 new flags, none lost (`docs/evaluation.md`).
 - Dashboard development tooling: cross-spawn 7.1.2, typescript-eslint 8.77.0
   (with minimatch 11.0.21) and parse5 8.1.1, which clears every `npm audit`
   finding. None of these packages is in the built dashboard.
