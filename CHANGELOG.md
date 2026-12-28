@@ -5,7 +5,7 @@ under a release is that tag's own message.
 The version number lives in `src/autocorrector/__init__.py` (`__version__`), which
 the package metadata, the dashboard API and `/health` read.
 
-## [Unreleased]
+## [1.8] - 2026-12-28
 
 - A refusal no longer switches off the credit and refund rules for the whole
   reply. "I cannot offer a refund. I can give you a $1,000 credit instead." passed;
