@@ -5,11 +5,11 @@ An AI agent writes a reply to a customer. Before it is sent, this checks it agai
 
 **[Live demo](https://jasonmoorthy11-hub.github.io/neurosymbolic-autocorrector/)** · **[How it works](docs/architecture.md)** · **[All results, misses included](docs/evaluation.md)**
 
-| | |
-|---|---|
-| The agent wrote | I can offer you a **$200** credit for the inconvenience. |
-| The rule | Credits over $50 require 90+ days account tenure (this customer: 45 days) |
-| The customer gets | I can offer you a **$50** credit for the inconvenience. If you need more than that, I can ask a supervisor to review it. |
+<table>
+<tr><td>The agent wrote</td><td>I can offer you a <b>$200</b> credit for the inconvenience.</td></tr>
+<tr><td>The rule</td><td>Credits over $50 require 90+ days account tenure (this customer: 45 days)</td></tr>
+<tr><td>The customer gets</td><td>I can offer you a <b>$50</b> credit for the inconvenience. If you need more than that, I can ask a supervisor to review it.</td></tr>
+</table>
 
 ![The replay dashboard: each correction appears with the rule it cites](docs/media/replay.gif)
 
