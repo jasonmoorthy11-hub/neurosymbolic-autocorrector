@@ -16,7 +16,7 @@ non-English replies to escalation); an LLM correction tier is optional.
 **Results at a glance** (commands and full output in [docs/evaluation.md](docs/evaluation.md)):
 
 - **What it does:** checks each reply against 8 policy rules, plan coverage facts and a 10-type PII rail, then allows, corrects or escalates it. No LLM on the default path; about 12 ms per reply.
-- **Regression suite:** 517/517 actions correct on the golden set. Those cases were written alongside the code, so this shows nothing broke, not how accurate it is. A [mutation run](docs/evaluation.md#mutation-score-how-much-of-the-rule-set-the-golden-suite-pins-down) found the suite noticed only 43 of 104 single changes to the rules; 56 rows written against the survivors raised that to 98; since 2026-12-27 it is 97.
+- **Regression suite:** 551/551 actions correct on the golden set. Those cases were written alongside the code, so this shows nothing broke, not how accurate it is. A [mutation run](docs/evaluation.md#mutation-score-how-much-of-the-rule-set-the-golden-suite-pins-down) found the suite noticed only 43 of 104 single changes to the rules; 56 rows written against the survivors raised that to 98; since 2026-12-27 it is 97.
 - **Blind test:** 53/60 actions correct (88.3%, 95% CI 77.8–94.2) on a held-out set written from the policy text and committed before its first run. It was run once more on 2026-12-27, no longer blind, to check a repair: no case changed ([second run](docs/evaluation.md#the-two-closed-sets-run-once-more-2026-12-27)).
 - **External PII benchmark:** precision 63.6%, recall 46.5% on the English rows of a public synthetic finance set. The regex rail misses about half of the spans.
 - **Real agent turns:** on 19,144 human-written agent turns from a public role-play dataset, the pipeline flagged about 0.3% where the refund rule cannot fire, and about 3 in 10 of those flags were right (16 of 57 and 15 of 50). Most flags on other people's wording were wrong. The [audit](docs/evaluation.md#real-agent-turns-results-one-run-2026-11-09) lists every class; two were fixed afterwards; the other two, among them the largest (the refund rule firing on the word), were not; the data was not re-scored for those fixes. On 2026-12-27 it was run once more to compare old and new code for a later repair ([second run](docs/evaluation.md#the-two-closed-sets-run-once-more-2026-12-27)).
@@ -139,8 +139,8 @@ system temp directory). Without a network that download fails and is tried
 again on each such reply. A reply is then read as English only if it is plain
 ASCII, carries two or more of 45 common English words, and those words
 are at least a fifth of it; any other reply is marked `und` (undetermined) and
-escalated. That is strict on purpose: while the model is missing, 193 of the
-517 golden replies (37%) are held, ordinary English among them ("Your previous
+escalated. That is strict on purpose: while the model is missing, 209 of the
+551 golden replies (38%) are held, ordinary English among them ("Your previous
 refund has already been completed."), and no foreign reply is checked against the English
 rules beyond the cases listed under Limitations.
 
@@ -161,7 +161,7 @@ Four numbers, kept separate because they mean different things. All are from
 
 | Set | What it is | Result (95% Wilson CI) |
 |---|---|---|
-| Golden, 517 cases | Self-authored, **in-sample**: written alongside the code and used during development; 107 rows added after the held-out run | 517/517 actions correct (99.3–100.0) |
+| Golden, 551 cases | Self-authored, **in-sample**: written alongside the code and used during development; 141 rows added after the held-out run | 551/551 actions correct (99.3–100.0) |
 | Held-out, 60 cases | Self-authored, **held-out**: written blind from the policy text, committed before its first run | 53/60 actions correct, 88.3% (77.8–94.2) |
 | External PII spans | gretelai/synthetic_pii_finance_multilingual, test split, our 10 PII types | English: precision 63.6% (62.0–65.3), recall 46.5% (45.1–48.0); all 7 languages: 55.4% / 34.2% |
 | Real agent turns | ABCD v1.1, 19,144 human-written agent turns, three assumed customer contexts, the run before the fixes it led to | Flagged 0.30%, 0.26% and 3.03% of turns; flags that were right: 28.1% (18.1–40.8), 30.0% (19.1–43.8), 41.8% (37.9–45.9) |
@@ -177,16 +177,16 @@ meaning any non-allow action.
 python3 scripts/evaluate.py --dataset heldout   # already run twice; only the first run was blind, another one is not
 python3 scripts/bench_pii.py                    # downloads the benchmark once into .cache/
 python3 scripts/bench_real_turns.py --input turns.jsonl   # what the pipeline flags in your own JSONL of agent turns
-python3 scripts/mutate_policy.py                # mutation score of the golden set (about 70 s)
+python3 scripts/mutate_policy.py                # mutation score of the golden set (about 75 s)
 python3 scripts/evaluate.py --invariants        # structural checks on the corrected text
 ```
 
-The corrected text itself gets four structural checks, on the 230 cases of the
-golden set that the pipeline corrects. All 230 are idempotent: checked again, the
-corrected text is allowed unchanged. Of the 183 with recorded edits (the other 47
+The corrected text itself gets four structural checks, on the 234 cases of the
+golden set that the pipeline corrects. All 234 are idempotent: checked again, the
+corrected text is allowed unchanged. Of the 187 with recorded edits (the other 47
 are PII redaction only), every one cites a section or page that exists for the rule
-or limit it names; the edit log reproduces the delivered text byte for byte in 180
-(the other three differ by a trailing space); and in the 13 that leave a sentence
+or limit it names; the edit log reproduces the delivered text byte for byte in 184
+(the other three differ by a trailing space); and in the 16 that leave a sentence
 untouched, that sentence is delivered unchanged. They do not judge whether a
 correction is the right answer
 ([details](docs/evaluation.md#corrected-text-structural-checks)).
@@ -246,7 +246,7 @@ tier, and it assumes English: the language model does not run in a browser, so a
 reply in another Latin-script language is checked against the English rules, and
 only text with letters outside the Latin script is held. `orchestrator/runner.py` is that path as one
 coroutine; a test compares it with the pipeline on every golden case and replay
-scenario, and a CI step compares CPython with Pyodide on 535 replies (the golden
+scenario, and a CI step compares CPython with Pyodide on 569 replies (the golden
 cases, the 15 demo scenarios and three in other scripts).
 
 ```bash
@@ -318,8 +318,8 @@ Known, measured, or found by the held-out run:
   Italian or Dutch ("Garantiert: your new Erstattung today"). Function words of
   other languages are not known at all, so an unaccented Indonesian or Tagalog
   line with two English words in it passes as English. Without the model
-  (first run offline) the same word test is all there is, and it holds 193 of
-  the 517 golden replies, 162 of which should be allowed or corrected.
+  (first run offline) the same word test is all there is, and it holds 209 of
+  the 551 golden replies, 167 of which should be allowed or corrected.
 - The credit rules need a credit word ("credit", "compensation", "discount", ...).
   An offer that is not called one is not seen: "I'll take $60 off for you", "Your
   $1,250 bill is on us.", "As an apology I'm sending $600 to your credit card". Of 30

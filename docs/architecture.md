@@ -208,7 +208,7 @@ The React app in `dashboard/` builds in one of two modes (`VITE_REPLAY`):
 
 ## Evaluation
 
-`evaluation/`: `dataset.py` (517 golden cases, in-sample), `heldout.py` (60
+`evaluation/`: `dataset.py` (551 golden cases, in-sample), `heldout.py` (60
 cases, blind on their first run, run once more on 2026-12-27), `scorer.py` (action accuracy, precision/recall, F0.5, secondary
 checks, 95% Wilson intervals, latency percentiles), `runner.py`, `registry.py`
 (`--dataset golden|heldout`), `llm_judge.py` (optional, needs a key).

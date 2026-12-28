@@ -46,7 +46,7 @@ async def test_runner_matches_the_pipeline_on_every_golden_case():
         if graph != plain:
             different.append(case.id)
     assert different == []
-    assert len(GOLDEN_DATASET.cases) == 517
+    assert len(GOLDEN_DATASET.cases) == 551
 
 
 async def test_runner_matches_the_pipeline_on_every_replay_scenario():

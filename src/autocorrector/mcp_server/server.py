@@ -2,7 +2,8 @@
 
 Exposes validation and correction as MCP tools an AI agent can call on its
 output before delivering it. A lighter path than the LangGraph pipeline: the
-tools do not translate (non-English text escalates) and do not revalidate.
+tools do not translate (non-English text escalates), and `get_correction` checks
+its one correction again instead of correcting up to three times.
 
 Tools (each runs the PII rail on its text fields first, so no raw PII from the
 agent text is returned or stored; caller-supplied violations are kept verbatim):

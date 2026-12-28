@@ -17,7 +17,7 @@ python3 -m pytest -k "test_name" -v                          # single test
 # Demo (15 scenarios: 10 step-by-step + 5 full pipeline)
 python3 scripts/demo.py
 
-# Evaluation (517-case golden dataset v3.5, in-sample)
+# Evaluation (551-case golden dataset v3.6, in-sample)
 python3 scripts/evaluate.py
 python3 scripts/evaluate.py --llm-judge              # with LLM quality scoring
 python3 scripts/evaluate.py --invariants             # corrected text: idempotence, edit replay, untouched sentences, citations, output hashes
@@ -31,7 +31,7 @@ python3 scripts/bench_real_turns.py --input turns.jsonl   # flag report for any 
 # Real-turn audit on ABCD: a registered run and one later comparison (2026-12-27), published
 # in docs/evaluation.md. Do not re-run it to tune; fixes go into new golden rows.
 #   python3 scripts/bench_real_turns.py --flagged .private/abcd_flagged.jsonl
-python3 scripts/mutate_policy.py                      # mutation score of the golden set (about 70 s, not in CI)
+python3 scripts/mutate_policy.py                      # mutation score of the golden set (about 75 s, not in CI)
 python3 scripts/audit_keywords.py --check             # dictionary words a rule keyword matches by accident
 python3 scripts/check_wheel.py dist/*.whl             # after `python3 -m build --wheel`: server in, held-out set out, extras optional
 
@@ -47,7 +47,7 @@ python3 scripts/record_replay.py --check   # exit 1 if stale; re-record after pi
 cd dashboard && npm test      # vitest
 cd dashboard && VITE_REPLAY=1 npm run dev  # replay mode, no backend
 cd dashboard && npm run tryit:assets       # Pyodide runtime + wheels + rule core -> public/tryit/ (not committed; the Try it panel needs it)
-python3 scripts/tryit_expected.py > /tmp/expected.json && (cd dashboard && npm run tryit:parity /tmp/expected.json)  # CPython vs Pyodide, 535 replies
+python3 scripts/tryit_expected.py > /tmp/expected.json && (cd dashboard && npm run tryit:parity /tmp/expected.json)  # CPython vs Pyodide, 569 replies
 
 # Lint
 ruff check src tests scripts

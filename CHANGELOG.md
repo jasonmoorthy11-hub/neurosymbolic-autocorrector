@@ -24,6 +24,8 @@ the package metadata, the dashboard API and `/health` read.
   not the list the caller passes, which could change a reply that was fine.
 - The held-out set and the ABCD turns were run once more, old rules against new: no
   held-out case changed; on ABCD 13 new flags, none lost (`docs/evaluation.md`).
+- Golden set v3.6: 34 rows for the refusal repair (RS-001 to RS-034), 551 cases in
+  all. The v1.7 rules get 11 of the 34 right. The 517 older cases keep their outputs.
 - Dashboard development tooling: cross-spawn 7.1.2, typescript-eslint 8.77.0
   (with minimatch 11.0.21) and parse5 8.1.1, which clears every `npm audit`
   finding. None of these packages is in the built dashboard.
