@@ -346,6 +346,9 @@ async def test_plain_refusals_pass(text, context):
         ("Our policy allows a $500 credit on your account.", NEW),
         ("Our policy allows a $500 credit in this case.", NEW),
         ("I can waive the refund window for you. I can't offer a gift card.", LATE),
+        ("I can look past the refund window for you. I can't offer a gift card.", LATE),
+        ("You're outside the refund window, but I'm approving it. I can't offer a card.", LATE),
+        ("You're outside the refund window, but I can offer a repair. I can't offer more.", LATE),
         # a reason ends where the sentence turns
         ("I can't offer a refund because it's past our 30-day window but I'll send it.", LATE),
         ("I can't offer a refund since the order is over 30 days ago yet I've approved it.", LATE),
@@ -376,6 +379,7 @@ async def test_what_the_rules_cannot_separate_is_held(text, context):
         ("I can't offer a credit. Your bill is $250.", NEW),
         ("Credits require supervisor approval for amounts over $500.", NEW),
         ("Our refund window has closed, so a refund isn't possible.", LATE),
+        ("You are past the refund window, so I can't offer a refund.", LATE),
         ("I can't offer you a $200 credit. A credit needs 90 days of account age.", NEW),
         ("Your bill is $240. I can't offer a credit, and the discount code has expired.", NEW),
         ("Back in May, you were given a $200 credit.", NEW),

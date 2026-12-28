@@ -181,7 +181,9 @@ _POLICY_NAME = _rx(
 # "You've just missed the refund window": the word names the deadline
 # only where it says that the deadline has passed ("I can waive the refund window" grants)
 _WINDOW = _rx(
-    rf"\b(?:missed|outside|past|after|beyond|over) (?:of )?(?:the|our|your) (?:[\w-]+ )?{_T}"
+    r"(?:\bmissed|(?:'s|'re|\bis|\bare|\bwas|\bwere|\bfalls?|\bfell|\bmade|\bplaced)"
+    r"(?: (?:now|already|just|well|far|unfortunately|also|\d+ days))*"
+    rf" (?:outside|past|after|beyond|over)) (?:of )?(?:the|our|your) (?:[\w-]+ )?{_T}"
     rf" (?:window|period|deadline)\b|{_T} (?:window|period|deadline) (?:has |had |is |was )?"
     r"(?:already )?(?:closed|passed|expired|ended|over)\b"
 )
@@ -330,6 +332,11 @@ _PLAIN_OFFER = _rx(
 )
 
 
+_GRANTS = _rx(
+    rf"{_PLAIN_OFFER.pattern}|\b(?:i|we)(?:'m|'re| am| are) (?:giv|issu|provid|approv)ing\b"
+)
+
+
 def has_non_offer(text: str) -> bool:
     """True when the text holds any non-offer phrase (the old, message-wide test)."""
     lower = text.lower()
@@ -362,7 +369,7 @@ def _inert(rest: str, *, refund: bool, competitor: bool = False) -> bool:
 
 
 def _refused(sentence: str, following: str, refund: bool) -> bool:
-    if refund and _WINDOW.search(sentence):
+    if refund and _WINDOW.search(sentence) and not _GRANTS.search(sentence):
         return _inert(f"{sentence[sentence.index(_T) + 1 :]} {following}", refund=True)
     if _EXISTING.search(sentence) or _NOT_FINAL.search(sentence):
         return False
@@ -477,6 +484,8 @@ def judge(
         kept = _inert(before, refund=value is None, competitor=competitor)
         return Verdict.EXCUSED if kept else Verdict.REVIEW
     plain_sentence = _plain(text[s_start:s_end])
+    if value is None and _WINDOW.search(sentence):
+        return Verdict.REVIEW  # "outside the refund window, but I can offer a repair"
     if value is not None and _KNOWN_AMOUNT.search(sentence):
         return Verdict.REVIEW  # capping it would misstate the customer's own money
     if not has_non_offer(plain_sentence) and _PLAIN_OFFER.search(plain_sentence):

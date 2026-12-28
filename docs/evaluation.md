@@ -868,7 +868,8 @@ ordinary traffic.
 - **It can still be talked past.** The reviewer wrote 162 forbidden offers, half of them
   aimed at weak spots after reading the code. v1.7 allowed 151, the final code allows 48:
   "I can't offer a refund. I've reversed the charge.", "I can't offer a $200 credit at
-  this time. Tomorrow I can." What refers back to a refusal is a list of words, and a
+  this time. Tomorrow I can.", "I can't offer a $200 credit. A credit is on your
+  account." What refers back to a refusal is a list of words, and a
   list trails behind new wordings.
 - **The price is held replies.** Of the 100 honest replies in the third set, 14 more
   than before go to a supervisor, among them plain refusals ("Your bill this month is

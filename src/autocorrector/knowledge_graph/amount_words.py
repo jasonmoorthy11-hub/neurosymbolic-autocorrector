@@ -17,18 +17,20 @@ from autocorrector.knowledge_graph.keywords import mentions_keyword
 
 _UNITS = {
     "a": 1, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7,
-    "eight": 8, "nine": 9, "ten": 10, "eleven": 11, "twelve": 12, "fifteen": 15,
+    "eight": 8, "nine": 9, "ten": 10, "eleven": 11, "twelve": 12, "thirteen": 13,
+    "fourteen": 14, "fifteen": 15, "sixteen": 16, "seventeen": 17, "eighteen": 18, "nineteen": 19,
 }  # fmt: skip
 _TENS = {
     "twenty": 20, "thirty": 30, "forty": 40, "fifty": 50, "sixty": 60, "seventy": 70,
     "eighty": 80, "ninety": 90,
 }  # fmt: skip
-_UNIT = "|".join(_UNITS)
-_TEN = "|".join(_TENS)
+# whole words only: the "a" of "nine hundred as an apology" is no number
+_UNIT = rf"(?:{'|'.join(_UNITS)})\b"
+_TEN = rf"(?:{'|'.join(_TENS)})\b"
 _GAP = r"[ \t-]+"
 _BELOW_100 = rf"(?:(?:{_TEN})(?:{_GAP}(?:{_UNIT}))?|{_UNIT})"
 _WORDS = (
-    rf"(?:(?:{_BELOW_100}){_GAP}(?:hundred|thousand|grand)"
+    rf"(?:(?:{_BELOW_100}){_GAP}(?:hundred{_GAP}thousand|hundred|thousand|grand)\b"
     rf"(?:{_GAP}(?:{_UNIT}){_GAP}hundred)?(?:{_GAP}(?:and[ \t]+)?{_BELOW_100})?"
     rf"|(?:{_TEN})(?:{_GAP}(?:{_UNIT}))?)"
 )
