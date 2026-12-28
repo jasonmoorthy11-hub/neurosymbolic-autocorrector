@@ -26,6 +26,8 @@ By default no generative model is involved: rules, patterns and a small language
 
 **Known gap:** the credit rules only see an offer that uses a word like credit, discount or compensation. In a test with 30 made-up forbidden offers that use none, 29 got through ("I got you $85 off this month's internet bill."). [All known limits](docs/evaluation.md#limitations)
 
+**Known cost:** the last repair narrowed a hole: a refusal in a reply ("I cannot offer a refund") could hide a forbidden offer next to it. The price is more correct replies held back. Of 100 made-up honest replies that contain a refusal or a similar phrase, 32 now wait for a person (15 before), 34 are changed (as many as before) and 34 pass untouched (51 before). [What the repair changed](docs/evaluation.md#the-refusal-exemption-narrowed-2026-12-27)
+
 The company, its plans and its rules are made up. This demo has not run in production.
 
 Personal project, built with Claude Code under my direction. [Run it yourself](docs/quick-start.md) · [What went wrong and how I found it](docs/case-study.md) · MIT
